@@ -8,7 +8,8 @@ import TeamRolesBoard from "./TeamRolesBoard";
 import TechStackBoard from "./TechStackBoard";
 import PhasesBoard from "./PhasesBoard";
 import SkillsBoard from "./SkillsBoard";
-import { Users, Code2, Calendar, BookOpen } from "lucide-react";
+import StaffingBoard from "./StaffingBoard";
+import { Users, Code2, Calendar, BookOpen, UserCheck } from "lucide-react";
 
 interface Props {
   plan: ProjectPlan;
@@ -47,13 +48,17 @@ export default function PlanDashboard({ plan: initialPlan, input, onRegenerate }
       />
 
       <Tabs defaultValue="team" className="w-full">
-        <TabsList className="grid w-full grid-cols-4 h-11">
+        <TabsList className="grid w-full grid-cols-5 h-11">
           <TabsTrigger value="team" className="flex items-center gap-1.5 text-sm">
             <Users className="w-4 h-4" />
             <span className="hidden sm:inline">Team</span>
             <span className="bg-indigo-100 text-indigo-700 text-xs px-1.5 py-0.5 rounded-full ml-1">
               {plan.teamRoles.length}
             </span>
+          </TabsTrigger>
+          <TabsTrigger value="staffing" className="flex items-center gap-1.5 text-sm">
+            <UserCheck className="w-4 h-4" />
+            <span className="hidden sm:inline">Staffing</span>
           </TabsTrigger>
           <TabsTrigger value="tech" className="flex items-center gap-1.5 text-sm">
             <Code2 className="w-4 h-4" />
@@ -83,6 +88,10 @@ export default function PlanDashboard({ plan: initialPlan, input, onRegenerate }
             roles={plan.teamRoles}
             onChange={(roles) => setPlan((p) => ({ ...p, teamRoles: roles }))}
           />
+        </TabsContent>
+
+        <TabsContent value="staffing" className="mt-4">
+          <StaffingBoard roles={plan.teamRoles} />
         </TabsContent>
 
         <TabsContent value="tech" className="mt-4">

@@ -1,0 +1,46 @@
+skill_id,skill_name,skill_category,skill_type,market_scarcity,strategic_importance
+SKILL001,React,Frontend,Technical,Medium,High
+SKILL002,TypeScript,Frontend,Technical,Medium,High
+SKILL003,Next.js,Frontend,Technical,Medium,Medium
+SKILL004,UX Research,Frontend,Methodological,Medium,Medium
+SKILL005,Design Systems,Frontend,Technical,Medium,Medium
+SKILL006,Java,Backend,Technical,Medium,High
+SKILL007,Spring Boot,Backend,Technical,Medium,High
+SKILL008,Node.js,Backend,Technical,Medium,Medium
+SKILL009,REST APIs,Backend,Technical,Low,High
+SKILL010,Microservices,Backend,Technical,Medium,High
+SKILL011,AWS,Cloud,Technical,High,Very High
+SKILL012,Azure,Cloud,Technical,High,High
+SKILL013,Kubernetes,Cloud,Technical,Very High,Very High
+SKILL014,Terraform,Cloud,Technical,High,High
+SKILL015,Cloud Architecture,Cloud,Technical,Very High,Very High
+SKILL016,Python,Data & AI,Technical,Medium,High
+SKILL017,SQL,Data & AI,Technical,Low,High
+SKILL018,Data Engineering,Data & AI,Technical,Very High,Very High
+SKILL019,Machine Learning,Data & AI,Technical,Very High,Very High
+SKILL020,LLM Applications,Data & AI,Technical,Very High,Very High
+SKILL021,Data Visualization,Data & AI,Technical,Medium,High
+SKILL022,IAM,Security,Technical,High,High
+SKILL023,Application Security,Security,Technical,High,High
+SKILL024,Cloud Security,Security,Technical,Very High,Very High
+SKILL025,Compliance,Security,Domain,Medium,Medium
+SKILL026,Agile Coaching,Delivery & Product,Methodological,Medium,Medium
+SKILL027,Scrum,Delivery & Product,Methodological,Low,High
+SKILL028,Product Discovery,Delivery & Product,Methodological,Medium,High
+SKILL029,Stakeholder Management,Delivery & Product,Leadership,Low,High
+SKILL030,Requirements Engineering,Delivery & Product,Methodological,Medium,High
+SKILL031,Insurance Domain,Business/Domain,Domain,Medium,Medium
+SKILL032,Public Sector Domain,Business/Domain,Domain,Medium,Medium
+SKILL033,Retail Domain,Business/Domain,Domain,Medium,Medium
+SKILL034,Manufacturing Domain,Business/Domain,Domain,Medium,Medium
+SKILL035,DevOps,Cloud,Technical,High,High
+SKILL036,CI/CD,Cloud,Technical,Medium,Medium
+SKILL037,Prompt Engineering,Data & AI,Technical,High,High
+SKILL038,MLOps,Data & AI,Technical,High,High
+SKILL039,Data Governance,Data & AI,Domain,High,High
+SKILL040,Power BI,Data & AI,Technical,Medium,Medium
+SKILL041,Solution Architecture,Cloud,Technical,High,High
+SKILL042,Project Delivery,Delivery & Product,Methodological,Low,High
+SKILL043,Vendor Management,Operations,Leadership,Medium,Medium
+SKILL044,Financial Controlling,Operations,Technical,Medium,Medium
+SKILL045,Change Management,Delivery & Product,Leadership,Medium,Medium
