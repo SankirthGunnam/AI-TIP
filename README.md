@@ -1,36 +1,55 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PlanForge — AI Project Planner
 
-## Getting Started
+An AI-powered project planning tool for engineering managers and leads. Enter a new project's details and get an instant, fully editable plan covering team structure, tech stack, project phases, and skill requirements.
 
-First, run the development server:
+## Features
+
+- **AI-generated plans** via OpenAI GPT-4o — structured JSON response mapped directly to UI
+- **Drag-and-drop boards** for Team Roles, Tech Stack, Phases, and Skills
+- **Inline editing** — click any field to rename, adjust headcount, change levels, etc.
+- **Demo mode** — works without an API key (returns a realistic mock plan)
+- **Export** — download the final plan as JSON
+
+## Running Locally
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The app runs at `http://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### With OpenAI (optional)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Create `.env.local` and add:
+```
+OPENAI_API_KEY=sk-...
+```
 
-## Learn More
+Without a key, the app uses a built-in mock plan for demo purposes.
 
-To learn more about Next.js, take a look at the following resources:
+## Deployment
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Vercel (recommended for Next.js)
+1. Push to GitHub
+2. Import the repo on [vercel.com](https://vercel.com)
+3. Add `OPENAI_API_KEY` as an environment variable in Vercel dashboard
+4. Deploy — Vercel handles everything automatically
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### Docker / Self-hosted
+```bash
+npm run build
+npm start
+```
 
-## Deploy on Vercel
+## API
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+**POST `/api/generate-plan`**
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Request body matches the `ProjectInput` type. Returns a `ProjectPlan` with:
+- `teamRoles[]` — roles with headcount, level, skills
+- `techStack[]` — technologies grouped by category
+- `phases[]` — ordered timeline phases with deliverables
+- `skills[]` — skill requirements mapped to roles
+
+See `types/plan.ts` for the full TypeScript contract.
