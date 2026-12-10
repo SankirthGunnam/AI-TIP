@@ -75,7 +75,7 @@ export default function ProjectInputForm({ onSubmit, loading }: Props) {
     <div className="mx-auto max-w-2xl space-y-6 sm:space-y-8">
       <div className="space-y-3 text-center animate-fade-up">
         <p className="font-heading text-4xl font-semibold tracking-tight text-slate-900 sm:text-5xl">
-          PlanForge
+          AI-TIP
         </p>
         <h1 className="font-heading text-xl font-medium text-slate-700 sm:text-2xl">
           Plan your next project in minutes

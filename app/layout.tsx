@@ -18,9 +18,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PlanForge — AI Project Planner",
+  title: "AI-TIP — AI Team & Project Planner",
   description:
-    "AI-powered tool for managers and leads to plan team structure, tech stack, and project phases for new projects.",
+    "AI-TIP helps managers and leads plan team structure, tech stack, and project phases for new projects.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

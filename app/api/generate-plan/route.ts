@@ -75,6 +75,10 @@ Guidelines:
 - For enterprise, include more governance and security roles`;
 }
 
+function clip(value: unknown, max: number) {
+  return String(value ?? "").slice(0, max);
+}
+
 export async function POST(req: NextRequest) {
   const fetchSite = req.headers.get("sec-fetch-site");
   if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
@@ -83,7 +87,16 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const input: ProjectInput = body;
+    const input: ProjectInput = {
+      ...body,
+      name: clip(body?.name, 120),
+      description: clip(body?.description, 4000),
+      budget: clip(body?.budget, 80),
+      teamSizePreference: clip(body?.teamSizePreference, 80),
+      constraints: clip(body?.constraints, 1500),
+      existingTech: clip(body?.existingTech, 1000),
+      durationMonths: Math.min(36, Math.max(1, Number(body?.durationMonths) || 6)),
+    };
 
     if (!input.name || !input.description) {
       return NextResponse.json({ error: "Project name and description are required" }, { status: 400 });

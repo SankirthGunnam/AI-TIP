@@ -75,10 +75,10 @@ export default function Home() {
             </div>
             <div className="leading-tight">
               <span className="font-heading text-base font-semibold tracking-tight text-slate-900">
-                PlanForge
+                AI-TIP
               </span>
               <span className="ml-2 hidden text-[11px] font-medium uppercase tracking-[0.14em] text-teal-700/80 sm:inline">
-                AI Planner
+                Team Intelligence Planner
               </span>
             </div>
           </div>

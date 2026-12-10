@@ -228,6 +228,55 @@ function main() {
     "Source: KISSS 2026 AI Coding Hackathon synthetic HR dataset (Heimat-Software)"
   );
 
+  // Portable JSON roster for hosted environments where native SQLite may fail
+  const rosterEmployees = db
+    .prepare(`SELECT * FROM employees WHERE status = 'Active' ORDER BY availability_pct DESC, name ASC`)
+    .all() as Array<Record<string, unknown>>;
+  const skillCount = (db.prepare(`SELECT COUNT(*) AS c FROM skills`).get() as { c: number }).c;
+  const skillRows = db
+    .prepare(
+      `SELECT es.employee_id, es.skill_id, s.name AS skill_name, s.category AS skill_category,
+              es.proficiency, es.years_experience, es.certified
+       FROM employee_skills es
+       JOIN skills s ON s.id = es.skill_id
+       ORDER BY es.proficiency DESC`
+    )
+    .all() as Array<{
+    employee_id: string;
+    skill_id: string;
+    skill_name: string;
+    skill_category: string;
+    proficiency: number;
+    years_experience: number;
+    certified: number;
+  }>;
+
+  const byEmployee = new Map<string, Array<Record<string, unknown>>>();
+  for (const row of skillRows) {
+    const list = byEmployee.get(row.employee_id) ?? [];
+    list.push({
+      skillId: row.skill_id,
+      skillName: row.skill_name,
+      category: row.skill_category,
+      proficiency: row.proficiency,
+      yearsExperience: row.years_experience,
+      certified: Boolean(row.certified),
+    });
+    byEmployee.set(row.employee_id, list);
+  }
+
+  const roster = {
+    source: "json",
+    skillCount,
+    employees: rosterEmployees.map((e) => ({
+      ...e,
+      skills: byEmployee.get(String(e.id)) ?? [],
+    })),
+  };
+  const rosterPath = path.join(ROOT, "data", "roster.json");
+  fs.writeFileSync(rosterPath, JSON.stringify(roster));
+  console.log(`Wrote portable roster to data/roster.json (${rosterEmployees.length} employees)`);
+
   db.close();
 }
 

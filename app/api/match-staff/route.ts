@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
     const totalMatched = matches.reduce((s, m) => s + m.matched.length, 0);
 
     return NextResponse.json({
-      source: "sqlite",
+      source: "roster",
       summary: {
         rolesRequested: matches.length,
         filled,

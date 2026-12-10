@@ -7,7 +7,8 @@ export async function GET(req: NextRequest) {
     const statsOnly = searchParams.get("stats") === "1";
 
     if (statsOnly) {
-      return NextResponse.json({ source: "sqlite", ...getOrgStats() });
+      const stats = getOrgStats();
+      return NextResponse.json(stats);
     }
 
     const employees = listEmployees({
@@ -18,7 +19,7 @@ export async function GET(req: NextRequest) {
     });
 
     return NextResponse.json({
-      source: "sqlite",
+      source: getOrgStats().source,
       count: employees.length,
       employees,
     });
