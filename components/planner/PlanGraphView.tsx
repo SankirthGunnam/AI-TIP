@@ -511,14 +511,19 @@ async function fetchStaffMatch(roles: TeamRole[]): Promise<MatchPayload> {
   };
 }
 
-function GraphZoomToolbar() {
+function GraphZoomToolbar({ className }: { className?: string }) {
   const { zoomIn, zoomOut, fitView } = useReactFlow();
   return (
-    <div className="pointer-events-auto absolute bottom-3 left-3 z-30 flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-md">
+    <div
+      className={cn(
+        "flex overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm",
+        className
+      )}
+    >
       <button
         type="button"
         onClick={() => zoomIn({ duration: 200 })}
-        className="flex h-9 w-9 items-center justify-center text-slate-700 hover:bg-slate-50"
+        className="flex h-8 w-8 items-center justify-center text-slate-700 hover:bg-slate-50"
         aria-label="Zoom in"
       >
         <Plus className="h-4 w-4" />
@@ -526,7 +531,7 @@ function GraphZoomToolbar() {
       <button
         type="button"
         onClick={() => zoomOut({ duration: 200 })}
-        className="flex h-9 w-9 items-center justify-center border-t border-slate-100 text-slate-700 hover:bg-slate-50"
+        className="flex h-8 w-8 items-center justify-center border-l border-slate-100 text-slate-700 hover:bg-slate-50"
         aria-label="Zoom out"
       >
         <Minus className="h-4 w-4" />
@@ -534,7 +539,7 @@ function GraphZoomToolbar() {
       <button
         type="button"
         onClick={() => fitView({ padding: 0.12, duration: 280, maxZoom: 1.05 })}
-        className="flex h-9 w-9 items-center justify-center border-t border-slate-100 text-slate-700 hover:bg-slate-50"
+        className="flex h-8 w-8 items-center justify-center border-l border-slate-100 text-slate-700 hover:bg-slate-50"
         aria-label="Fit view"
       >
         <Maximize2 className="h-3.5 w-3.5" />
@@ -573,48 +578,45 @@ function GraphCanvas({
   );
 
   return (
-    <div className="relative h-full w-full">
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        onInit={() => fitView({ padding: 0.1, duration: 280, maxZoom: 1.05 })}
-        onNodeClick={onNodeClick}
-        onPaneClick={() => onSelect(null)}
-        fitView
-        minZoom={0.2}
-        maxZoom={1.6}
-        nodesDraggable
-        nodesConnectable={false}
-        elementsSelectable
-        panOnDrag
-        zoomOnScroll
-        zoomOnPinch
-        proOptions={{ hideAttribution: true }}
-        defaultEdgeOptions={{ type: "mind" }}
-      >
-        <Background gap={22} size={1} color="#e2e8f0" />
-        <MiniMap
-          className="!bottom-3 !right-3 !m-0 !h-24 !w-36 !rounded-xl !border !border-slate-200 !bg-white !shadow-md"
-          pannable
-          zoomable
-          nodeColor={(n) => {
-            const kind = (n.data as PlanNodeData | undefined)?.kind;
-            if (kind === "project") return "#0f766e";
-            if (kind === "role") return "#5eead4";
-            if (kind === "staff") return "#fbbf24";
-            if (kind === "gap") return "#fda4af";
-            if (kind === "tech") return "#7dd3fc";
-            if (kind === "phase") return "#f9a8d4";
-            if (kind === "skill") return "#6ee7b7";
-            if (kind === "group") return "#e2e8f0";
-            return "#cbd5e1";
-          }}
-        />
-      </ReactFlow>
-      <GraphZoomToolbar />
-    </div>
+    <ReactFlow
+      nodes={nodes}
+      edges={edges}
+      nodeTypes={nodeTypes}
+      edgeTypes={edgeTypes}
+      onInit={() => fitView({ padding: 0.1, duration: 280, maxZoom: 1.05 })}
+      onNodeClick={onNodeClick}
+      onPaneClick={() => onSelect(null)}
+      fitView
+      minZoom={0.2}
+      maxZoom={1.6}
+      nodesDraggable
+      nodesConnectable={false}
+      elementsSelectable
+      panOnDrag
+      zoomOnScroll
+      zoomOnPinch
+      proOptions={{ hideAttribution: true }}
+      defaultEdgeOptions={{ type: "mind" }}
+    >
+      <Background gap={22} size={1} color="#e2e8f0" />
+      <MiniMap
+        className="!bottom-3 !right-3 !m-0 !h-24 !w-36 !rounded-xl !border !border-slate-200 !bg-white !shadow-md"
+        pannable
+        zoomable
+        nodeColor={(n) => {
+          const kind = (n.data as PlanNodeData | undefined)?.kind;
+          if (kind === "project") return "#0f766e";
+          if (kind === "role") return "#5eead4";
+          if (kind === "staff") return "#fbbf24";
+          if (kind === "gap") return "#fda4af";
+          if (kind === "tech") return "#7dd3fc";
+          if (kind === "phase") return "#f9a8d4";
+          if (kind === "skill") return "#6ee7b7";
+          if (kind === "group") return "#e2e8f0";
+          return "#cbd5e1";
+        }}
+      />
+    </ReactFlow>
   );
 }
 
@@ -692,6 +694,7 @@ function PlanGraphInner({ plan }: Props) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <GraphZoomToolbar />
           <button
             type="button"
             onClick={expandAll}
