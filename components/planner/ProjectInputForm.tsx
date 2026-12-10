@@ -21,40 +21,40 @@ interface Props {
 
 const EXAMPLE_PROJECTS = [
   {
-    name: "AutoSense MCU Firmware",
+    name: "5G NR RF Transceiver IP",
     description:
-      "Next-gen automotive sensor MCU firmware for radar and camera fusion. Includes RTOS bring-up, SPI/I2C/CAN drivers, ISO 26262 safety diagnostics, OTA update path, and HIL validation against vehicle ECUs.",
-    domain: "embedded" as ProjectDomain,
-    complexity: "high" as ProjectComplexity,
-    durationMonths: 9,
-    existingTech: "C/C++, FreeRTOS, ARM Cortex-M, CAN-FD, MATLAB/Simulink",
-  },
-  {
-    name: "PowerSoC DV Platform",
-    description:
-      "Design verification platform for a new power-management SoC. Build UVM testbenches, constrained-random sequences, coverage closure for PMIC blocks, gate-level sim, and regression automation on the farm.",
+      "Smartphone cellular RF transceiver IP for Sub-6 GHz 5G NR. Covers RFFE control, TX/RX chain bring-up, AGC/AFC calibration firmware, carrier aggregation support, coexistence with Wi‑Fi/BT, and phone-level RF validation against 3GPP conformance.",
     domain: "embedded" as ProjectDomain,
     complexity: "enterprise" as ProjectComplexity,
     durationMonths: 12,
-    existingTech: "SystemVerilog, UVM, Verdi, VCS/Xcelium, Python regressions",
+    existingTech: "SystemVerilog, C firmware, MATLAB RF toolbox, Specman/UVM, R&S CMW, Spectrum analyzer",
   },
   {
-    name: "Edge Vision Accelerator",
+    name: "Wi‑Fi 7 Connectivity SoC",
     description:
-      "Low-power NPU IP and firmware for on-device vision inference in industrial cameras. RTL for MAC array, PCIe/AXI host interface, driver + SDK, quantization tooling, and silicon bring-up on the first tapeout.",
+      "Next-gen Wi‑Fi 7 (802.11be) connectivity SoC for flagship smartphones. Includes MAC/PHY integration, multi-link operation, OFDMA/MU-MIMO features, host driver & firmware, RF calibration, and interoperability testing with APs and peer devices.",
     domain: "embedded" as ProjectDomain,
     complexity: "enterprise" as ProjectComplexity,
     durationMonths: 14,
-    existingTech: "Verilog/SystemVerilog, C, RISC-V, AXI, OpenCL/TensorRT-edge",
+    existingTech: "SystemVerilog, UVM, C/C++ FW, Linux/Android HAL, Wi‑Fi sniffer, Ixia/Octobox",
   },
   {
-    name: "Fab Yield Analytics",
+    name: "System LSI Modem DV",
     description:
-      "Internal web platform for semiconductor fab yield analysis. Ingests wafer probe and parametric data, flags excursion lots, root-cause dashboards for process engineers, and ML-assisted defect pattern clustering.",
-    domain: "data" as ProjectDomain,
+      "Design verification program for a smartphone cellular modem System LSI block. Build UVM/formal environments for L1 control and DSP datapaths, protocol-directed sequences, coverage closure, gate-level sims, and regression farm automation before tapeout.",
+    domain: "embedded" as ProjectDomain,
+    complexity: "high" as ProjectComplexity,
+    durationMonths: 10,
+    existingTech: "SystemVerilog, UVM, Verdi, VCS/Xcelium, Python regressions, Formal tools",
+  },
+  {
+    name: "RF Front-End Firmware",
+    description:
+      "Embedded firmware for smartphone RF front-end control (PA/LNA/switch/tuner). MIPI RFFE sequencing, thermal/power tables, band retuning, factory calibration flow, and field diagnostics integrated with the cellular RFIC and AP modem stack.",
+    domain: "embedded" as ProjectDomain,
     complexity: "high" as ProjectComplexity,
     durationMonths: 8,
-    existingTech: "Python, React, PostgreSQL, Spark, AWS",
+    existingTech: "C, RTOS, MIPI RFFE, JTAG/Lauterbach, Python cal tools, Android diagnostics",
   },
 ];
 

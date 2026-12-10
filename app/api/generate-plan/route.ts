@@ -71,7 +71,8 @@ Guidelines:
 - phases: 3-6 phases that make sense for the timeline
 - skills: 8-12 key skills
 - Be specific to the domain and project description
-- For semiconductor / embedded / SoC / firmware / DV projects: prefer roles like Firmware Engineer, RTL Designer, DV/UVM Engineer, Hardware Validation, Systems Architect, Functional Safety; tech such as C/C++, SystemVerilog, UVM, RTOS, ARM/RISC-V, CAN, SPI, lab/HIL tools
+- For semiconductor / embedded / SoC / firmware / DV projects: prefer roles like Firmware Engineer, RTL Designer, DV/UVM Engineer, RF Systems Engineer, Modem/L1 Engineer, Hardware Validation, Systems Architect; tech such as C/C++, SystemVerilog, UVM, RTOS, MIPI RFFE, MATLAB RF, 3GPP/Wi‑Fi test gear
+- For smartphone cellular RF, Wi‑Fi connectivity, and System LSI modem projects: emphasize RF calibration, coexistence, protocol conformance, MAC/PHY, and silicon bring-up
 - For ML/AI projects include data roles and ML tools
 - For enterprise, include more governance and security roles`;
 }
@@ -176,7 +177,7 @@ export async function POST(req: NextRequest) {
 
 function getMockPlan(input: ProjectInput): ProjectPlan {
   const id = crypto.randomUUID();
-  const isEmbedded = input.domain === "embedded" || /soc|firmware|uvm|rtl|asic|fpga|mcu|semiconductor|silicon/i.test(
+  const isEmbedded = input.domain === "embedded" || /soc|firmware|uvm|rtl|asic|fpga|mcu|semiconductor|silicon|5g|nr|wifi|wi-?fi|rffe|modem|cellular|rf\b|lsi/i.test(
     `${input.name} ${input.description} ${input.existingTech ?? ""}`
   );
   const isData = input.domain === "data" || input.domain === "ml-ai";
@@ -200,22 +201,22 @@ function getMockPlan(input: ProjectInput): ProjectPlan {
         { id: "r2", title: "Firmware Engineer", count: 3, level: "mid", skills: ["C/C++", "RTOS", "Device drivers"], responsibilities: ["MCU/firmware bring-up", "Peripheral drivers"], critical: true },
         { id: "r3", title: "RTL Designer", count: 2, level: "senior", skills: ["SystemVerilog", "AXI/APB", "Timing closure"], responsibilities: ["IP/block RTL", "Synthesis handoff"], critical: true },
         { id: "r4", title: "DV Engineer", count: 2, level: "mid", skills: ["UVM", "Coverage", "Formal"], responsibilities: ["Testbench & regressions", "Coverage closure"], critical: true },
-        { id: "r5", title: "Hardware Validation", count: 1, level: "senior", skills: ["HIL", "Lab bring-up", "Oscilloscope/LA"], responsibilities: ["Board bring-up", "Silicon validation"], critical: false },
+        { id: "r5", title: "RF Systems Engineer", count: 1, level: "senior", skills: ["RF calibration", "3GPP/Wi‑Fi test", "Coexistence"], responsibilities: ["RF char & conformance", "Lab correlation"], critical: true },
         { id: "r6", title: "Program Manager", count: 1, level: "senior", skills: ["Stage-gate", "Risk tracking", "Stakeholder mgmt"], responsibilities: ["Schedule & milestones", "Cross-team sync"], critical: true },
       ],
       techStack: [
-        { id: "t1", name: "C / C++", category: "tools", reason: "Primary language for MCU and firmware stacks", alternatives: ["Rust (embedded)"], priority: "must-have" },
-        { id: "t2", name: "FreeRTOS", category: "tools", reason: "Lightweight RTOS for deterministic MCU workloads", alternatives: ["Zephyr", "ThreadX"], priority: "recommended" },
-        { id: "t3", name: "SystemVerilog", category: "tools", reason: "RTL design and assertion-based verification", alternatives: ["VHDL"], priority: "must-have" },
-        { id: "t4", name: "UVM", category: "testing", reason: "Industry-standard constrained-random DV methodology", alternatives: ["Custom C++ TB"], priority: "must-have" },
-        { id: "t5", name: "ARM Cortex-M / RISC-V", category: "tools", reason: "Target MCU/CPU architecture for firmware", alternatives: ["DSP cores"], priority: "must-have" },
-        { id: "t6", name: "CAN / SPI / I2C", category: "tools", reason: "Common peripheral buses in automotive and industrial silicon", alternatives: ["Ethernet TSN"], priority: "recommended" },
-        { id: "t7", name: "VCS / Xcelium", category: "testing", reason: "RTL simulation and regression throughput", alternatives: ["Questa"], priority: "must-have" },
-        { id: "t8", name: "Verdi / waveform debug", category: "tools", reason: "Debug of failing DV and silicon issues", alternatives: ["DVE"], priority: "recommended" },
-        { id: "t9", name: "MATLAB / Simulink", category: "ai-ml", reason: "Algorithm modeling and plant models for HIL", alternatives: ["Python SciPy"], priority: "optional" },
-        { id: "t10", name: "Jenkins / farm CI", category: "devops", reason: "Nightly regressions and coverage dashboards", alternatives: ["GitLab CI"], priority: "must-have" },
-        { id: "t11", name: "JTAG / Lauterbach", category: "tools", reason: "On-target debug during bring-up", alternatives: ["OpenOCD"], priority: "recommended" },
-        { id: "t12", name: "ISO 26262 / FuSa tooling", category: "tools", reason: "Safety case and FMEDA evidence if automotive", alternatives: ["IEC 61508"], priority: "optional" },
+        { id: "t1", name: "C / C++ firmware", category: "tools", reason: "RFIC/modem and RFFE control firmware", alternatives: ["Rust (embedded)"], priority: "must-have" },
+        { id: "t2", name: "SystemVerilog", category: "tools", reason: "RTL for System LSI / connectivity IP", alternatives: ["VHDL"], priority: "must-have" },
+        { id: "t3", name: "UVM", category: "testing", reason: "Constrained-random DV for modem/RF digital control", alternatives: ["Custom C++ TB"], priority: "must-have" },
+        { id: "t4", name: "MATLAB RF Toolbox", category: "ai-ml", reason: "Link-level and RF chain modeling", alternatives: ["Python SciPy"], priority: "recommended" },
+        { id: "t5", name: "MIPI RFFE", category: "tools", reason: "Smartphone RF front-end control bus", alternatives: ["SPI GPIO bit-bang"], priority: "must-have" },
+        { id: "t6", name: "VCS / Xcelium", category: "testing", reason: "RTL simulation and regression throughput", alternatives: ["Questa"], priority: "must-have" },
+        { id: "t7", name: "Verdi / waveform debug", category: "tools", reason: "Debug of DV and silicon failures", alternatives: ["DVE"], priority: "recommended" },
+        { id: "t8", name: "CMW / callbox + spectrum analyzer", category: "testing", reason: "Cellular RF conformance and signaling tests", alternatives: ["Anritsu MT8000"], priority: "must-have" },
+        { id: "t9", name: "Wi‑Fi chamber / sniffer", category: "testing", reason: "Connectivity interoperability and RF char", alternatives: ["Octobox"], priority: "recommended" },
+        { id: "t10", name: "Jenkins / farm CI", category: "devops", reason: "Nightly DV regressions and coverage dashboards", alternatives: ["GitLab CI"], priority: "must-have" },
+        { id: "t11", name: "JTAG / Lauterbach", category: "tools", reason: "On-target firmware debug during bring-up", alternatives: ["OpenOCD"], priority: "recommended" },
+        { id: "t12", name: "Android HAL / host drivers", category: "tools", reason: "AP-side integration for modem/Wi‑Fi stacks", alternatives: ["Linux upstream drivers"], priority: "optional" },
       ],
       phases: [
         { id: "p1", name: "Architecture & Specs", durationWeeks: 3, order: 1, deliverables: ["System architecture", "Interface ICD", "Verification plan"], teamInvolved: ["Systems Architect", "Program Manager"], color: "#6366f1" },
@@ -225,22 +226,22 @@ function getMockPlan(input: ProjectInput): ProjectPlan {
         { id: "p5", name: "Release / Tapeout Gate", durationWeeks: 3, order: 5, deliverables: ["Sign-off checklist", "Release notes", "Lab handoff"], teamInvolved: ["All Team"], color: "#10b981" },
       ],
       skills: [
-        { id: "s1", skill: "Embedded C/C++", category: "technical", level: "advanced", rolesNeeding: ["Firmware Engineer"] },
-        { id: "s2", skill: "RTOS & drivers", category: "technical", level: "advanced", rolesNeeding: ["Firmware Engineer"] },
+        { id: "s1", skill: "Embedded C/C++ firmware", category: "technical", level: "advanced", rolesNeeding: ["Firmware Engineer"] },
+        { id: "s2", skill: "MIPI RFFE / RF control", category: "technical", level: "advanced", rolesNeeding: ["Firmware Engineer", "RF Systems Engineer"] },
         { id: "s3", skill: "SystemVerilog RTL", category: "technical", level: "advanced", rolesNeeding: ["RTL Designer"] },
         { id: "s4", skill: "UVM / coverage", category: "technical", level: "advanced", rolesNeeding: ["DV Engineer"] },
-        { id: "s5", skill: "SoC architecture", category: "technical", level: "expert", rolesNeeding: ["Systems Architect"] },
-        { id: "s6", skill: "Lab bring-up / HIL", category: "technical", level: "intermediate", rolesNeeding: ["Hardware Validation"] },
-        { id: "s7", skill: "Functional safety", category: "domain", level: "intermediate", rolesNeeding: ["Systems Architect", "Program Manager"] },
+        { id: "s5", skill: "Cellular / Wi‑Fi systems", category: "domain", level: "expert", rolesNeeding: ["Systems Architect", "RF Systems Engineer"] },
+        { id: "s6", skill: "RF lab & conformance", category: "technical", level: "advanced", rolesNeeding: ["RF Systems Engineer"] },
+        { id: "s7", skill: "Modem L1 / PHY awareness", category: "domain", level: "intermediate", rolesNeeding: ["Systems Architect", "DV Engineer"] },
         { id: "s8", skill: "Cross-team communication", category: "soft", level: "advanced", rolesNeeding: ["Program Manager", "Systems Architect"] },
         { id: "s9", skill: "Python automation", category: "technical", level: "intermediate", rolesNeeding: ["DV Engineer", "Firmware Engineer"] },
-        { id: "s10", skill: "Timing / power awareness", category: "domain", level: "intermediate", rolesNeeding: ["RTL Designer"] },
+        { id: "s10", skill: "Coexistence & power", category: "domain", level: "intermediate", rolesNeeding: ["RF Systems Engineer", "RTL Designer"] },
       ],
       recommendations: [
-        "Freeze critical interfaces early and track ICD changes in a weekly architecture forum",
-        "Stand up nightly UVM regressions with coverage dashboards before feature merge pressure peaks",
-        "Book HIL/lab time in advance of bring-up milestones to avoid schedule slips",
-        "Pair firmware and DV owners on each major peripheral to catch protocol mismatches early",
+        "Freeze RF/digital ICDs early and track band/feature changes in a weekly systems forum",
+        "Stand up nightly UVM regressions with coverage dashboards before tapeout pressure peaks",
+        "Book callbox/chamber time ahead of RF bring-up and coexistence milestones",
+        "Pair firmware, DV, and RF owners on each major path (TX/RX, RFFE, MAC) to catch issues early",
       ],
       createdAt: new Date().toISOString(),
     };
