@@ -63,18 +63,18 @@ type MatchPayload = {
   };
 };
 
-const PROJECT_W = 230;
-const PROJECT_H = 70;
-const GROUP_W = 150;
-const GROUP_H = 52;
-const LEAF_W = 188;
-const LEAF_H = 48;
-const BRANCH_GAP_Y = 26;
-const LEAF_GAP_Y = 12;
-const PHASE_GAP_X = 36;
-const PROJECT_X = 40;
-const GROUP_X = 340;
-const LEAF_X = 560;
+const PROJECT_W = 210;
+const PROJECT_H = 64;
+const GROUP_W = 140;
+const GROUP_H = 48;
+const LEAF_W = 172;
+const LEAF_H = 44;
+const BRANCH_GAP_Y = 20;
+const LEAF_GAP_Y = 10;
+const PHASE_GAP_X = 28;
+const PROJECT_X = 28;
+const GROUP_X = 300;
+const LEAF_X = 500;
 
 type LeafItem = {
   id: string;
@@ -143,13 +143,13 @@ function PlanNode({ data, selected }: NodeProps) {
     <div
       className={cn(
         "relative flex cursor-pointer flex-col justify-center border px-3 py-2 text-left transition-shadow hover:shadow-md",
-        isProject ? "h-[70px] w-[230px]" : isGroup ? "h-[52px] w-[150px]" : "h-[48px] w-[188px]",
+        isProject ? "h-[64px] w-[210px]" : isGroup ? "h-[48px] w-[140px]" : "h-[44px] w-[172px]",
         styles[d.kind],
         selected && "ring-2 ring-teal-600 ring-offset-2"
       )}
     >
       <Handle type="target" position={Position.Left} className="!border-0 !bg-transparent !w-1 !h-1" />
-      <div className={cn("truncate text-[12px] font-semibold leading-tight", isProject && "text-[13px]")}>
+      <div className={cn("truncate text-[11px] font-semibold leading-tight", isProject && "text-[12px]")}>
         {d.label}
       </div>
       {d.subtitle && (
@@ -204,7 +204,7 @@ function buildStaffItems(staff: MatchPayload | null, loading: boolean, error: st
   for (const list of byRole.values()) if (list[0]) prioritized.push(list[0]);
   for (const list of byRole.values()) for (const p of list.slice(1)) prioritized.push(p);
 
-  const people = prioritized.slice(0, 8).map((p) => ({
+  const people = prioritized.slice(0, 10).map((p) => ({
     id: `staff-${p.employeeId}`,
     label: p.name,
     subtitle: `${p.roleTitle} · ${p.matchScore}%`,
@@ -212,7 +212,7 @@ function buildStaffItems(staff: MatchPayload | null, loading: boolean, error: st
     detail: `${p.seniority} · ${p.availabilityPct}% available · matched to ${p.roleTitle}`,
   }));
 
-  const gaps = staff.gaps.slice(0, Math.max(0, 8 - people.length)).map((g) => ({
+  const gaps = staff.gaps.slice(0, Math.max(0, 10 - people.length)).map((g) => ({
     id: `gap-${g.roleTitle}`,
     label: `Open: ${g.roleTitle}`,
     subtitle: `Hiring gap · need ${g.gap}`,
@@ -511,26 +511,24 @@ function GraphCanvas({
   selected: PlanNodeData | null;
   onSelect: (data: PlanNodeData | null) => void;
 }) {
-  const { fitView, setCenter, getNode } = useReactFlow();
+  const { fitView } = useReactFlow();
 
   useEffect(() => {
-    const t = setTimeout(() => fitView({ padding: 0.14, duration: 280 }), 50);
+    const t = setTimeout(() => fitView({ padding: 0.1, duration: 280, maxZoom: 1.05 }), 50);
     return () => clearTimeout(t);
   }, [nodes, fitView]);
 
   const onNodeClick = useCallback(
     (_event: MouseEvent, node: Node) => {
       const data = node.data as PlanNodeData;
-      onSelect(data);
-      const n = getNode(node.id);
-      if (n) {
-        setCenter(n.position.x + LEAF_W / 2, n.position.y + LEAF_H / 2, {
-          zoom: 1.02,
-          duration: 280,
-        });
+      // Don't open the detail sheet for expand/collapse hub clicks that only toggle
+      if (data.kind === "group") {
+        onSelect(null);
+        return;
       }
+      onSelect(data);
     },
-    [getNode, onSelect, setCenter]
+    [onSelect]
   );
 
   return (
@@ -540,12 +538,12 @@ function GraphCanvas({
         edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
-        onInit={() => fitView({ padding: 0.14, duration: 280 })}
+        onInit={() => fitView({ padding: 0.1, duration: 280, maxZoom: 1.05 })}
         onNodeClick={onNodeClick}
         onPaneClick={() => onSelect(null)}
         fitView
-        minZoom={0.15}
-        maxZoom={1.8}
+        minZoom={0.2}
+        maxZoom={1.6}
         nodesDraggable
         nodesConnectable={false}
         elementsSelectable
@@ -577,23 +575,22 @@ function GraphCanvas({
       </ReactFlow>
 
       {selected && (
-        <div className="pointer-events-auto absolute bottom-4 left-4 right-4 z-10 mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-lg backdrop-blur sm:left-auto sm:right-4 sm:mx-0">
-          <div className="flex items-start justify-between gap-3">
-            <div>
+        <div className="pointer-events-auto absolute right-3 top-3 z-10 w-[min(100%-1.5rem,20rem)] rounded-xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                 {selected.kind}
               </p>
-              <h3 className="font-heading text-base font-semibold text-slate-900">{selected.label}</h3>
-              {selected.subtitle && <p className="mt-0.5 text-xs text-slate-500">{selected.subtitle}</p>}
-              {selected.detail && <p className="mt-2 text-sm leading-relaxed text-slate-700">{selected.detail}</p>}
-              <p className="mt-2 text-[11px] text-slate-400">
-                Use › / ‹ on branches to expand or collapse · drag · zoom
-              </p>
+              <h3 className="truncate font-heading text-sm font-semibold text-slate-900">{selected.label}</h3>
+              {selected.subtitle && <p className="mt-0.5 truncate text-xs text-slate-500">{selected.subtitle}</p>}
+              {selected.detail && (
+                <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-slate-700">{selected.detail}</p>
+              )}
             </div>
             <button
               type="button"
               onClick={() => onSelect(null)}
-              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               aria-label="Close"
             >
               <X className="h-4 w-4" />
@@ -706,7 +703,7 @@ function PlanGraphInner({ plan }: Props) {
         </div>
       </div>
 
-      <div className="relative h-[min(82vh,820px)] w-full overflow-hidden rounded-2xl border border-slate-200 bg-[#f8fafb] shadow-inner">
+      <div className="relative h-[min(70vh,640px)] w-full overflow-hidden rounded-2xl border border-slate-200 bg-[#f8fafb] shadow-inner lg:h-[min(76vh,720px)]">
         <GraphCanvas nodes={nodes} edges={edges} selected={selected} onSelect={setSelected} />
       </div>
     </div>
