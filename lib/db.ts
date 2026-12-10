@@ -216,6 +216,11 @@ function roleSimilarity(required: string, actual: string): number {
     [/ml|machine learning|ai engineer/, /ai engineer|machine/],
     [/security/, /security/],
     [/cloud/, /cloud|devops/],
+    [/firmware|embedded|mcu/, /backend|full.?stack|ai engineer/],
+    [/rtl|asic|fpga|hardware/, /cloud architect|backend/],
+    [/dv|uvm|verification/, /qa|test|backend/],
+    [/systems architect|soc architect/, /cloud architect|lead/],
+    [/program manager|project manager/, /project manager|scrum|product manager/],
   ];
 
   for (const [need, have] of aliases) {

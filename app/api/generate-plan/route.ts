@@ -71,6 +71,7 @@ Guidelines:
 - phases: 3-6 phases that make sense for the timeline
 - skills: 8-12 key skills
 - Be specific to the domain and project description
+- For semiconductor / embedded / SoC / firmware / DV projects: prefer roles like Firmware Engineer, RTL Designer, DV/UVM Engineer, Hardware Validation, Systems Architect, Functional Safety; tech such as C/C++, SystemVerilog, UVM, RTOS, ARM/RISC-V, CAN, SPI, lab/HIL tools
 - For ML/AI projects include data roles and ML tools
 - For enterprise, include more governance and security roles`;
 }
@@ -175,10 +176,130 @@ export async function POST(req: NextRequest) {
 
 function getMockPlan(input: ProjectInput): ProjectPlan {
   const id = crypto.randomUUID();
+  const isEmbedded = input.domain === "embedded" || /soc|firmware|uvm|rtl|asic|fpga|mcu|semiconductor|silicon/i.test(
+    `${input.name} ${input.description} ${input.existingTech ?? ""}`
+  );
+  const isData = input.domain === "data" || input.domain === "ml-ai";
+
+  if (isEmbedded) {
+    return {
+      id,
+      projectName: input.name,
+      summary: `This ${input.complexity}-complexity semiconductor/embedded program spans ${input.durationMonths} months from architecture through silicon or firmware bring-up. The plan balances RTL/firmware execution, design verification, lab validation, and functional-safety checkpoints with gated milestones.`,
+      totalTeamSize: 10,
+      estimatedCost:
+        input.complexity === "enterprise" ? "$800k-$2M" : input.complexity === "high" ? "$350k-$800k" : "$150k-$350k",
+      riskLevel: input.complexity === "low" ? "low" : input.complexity === "high" || input.complexity === "enterprise" ? "high" : "medium",
+      keyRisks: [
+        "Late interface or timing changes impacting firmware and DV schedules",
+        "Lab / HIL equipment availability for bring-up windows",
+        "Safety or compliance evidence lagging feature completion",
+      ],
+      teamRoles: [
+        { id: "r1", title: "Systems Architect", count: 1, level: "lead", skills: ["SoC Architecture", "Requirements", "Trade studies"], responsibilities: ["System partitioning", "Interface specs"], critical: true },
+        { id: "r2", title: "Firmware Engineer", count: 3, level: "mid", skills: ["C/C++", "RTOS", "Device drivers"], responsibilities: ["MCU/firmware bring-up", "Peripheral drivers"], critical: true },
+        { id: "r3", title: "RTL Designer", count: 2, level: "senior", skills: ["SystemVerilog", "AXI/APB", "Timing closure"], responsibilities: ["IP/block RTL", "Synthesis handoff"], critical: true },
+        { id: "r4", title: "DV Engineer", count: 2, level: "mid", skills: ["UVM", "Coverage", "Formal"], responsibilities: ["Testbench & regressions", "Coverage closure"], critical: true },
+        { id: "r5", title: "Hardware Validation", count: 1, level: "senior", skills: ["HIL", "Lab bring-up", "Oscilloscope/LA"], responsibilities: ["Board bring-up", "Silicon validation"], critical: false },
+        { id: "r6", title: "Program Manager", count: 1, level: "senior", skills: ["Stage-gate", "Risk tracking", "Stakeholder mgmt"], responsibilities: ["Schedule & milestones", "Cross-team sync"], critical: true },
+      ],
+      techStack: [
+        { id: "t1", name: "C / C++", category: "tools", reason: "Primary language for MCU and firmware stacks", alternatives: ["Rust (embedded)"], priority: "must-have" },
+        { id: "t2", name: "FreeRTOS", category: "tools", reason: "Lightweight RTOS for deterministic MCU workloads", alternatives: ["Zephyr", "ThreadX"], priority: "recommended" },
+        { id: "t3", name: "SystemVerilog", category: "tools", reason: "RTL design and assertion-based verification", alternatives: ["VHDL"], priority: "must-have" },
+        { id: "t4", name: "UVM", category: "testing", reason: "Industry-standard constrained-random DV methodology", alternatives: ["Custom C++ TB"], priority: "must-have" },
+        { id: "t5", name: "ARM Cortex-M / RISC-V", category: "tools", reason: "Target MCU/CPU architecture for firmware", alternatives: ["DSP cores"], priority: "must-have" },
+        { id: "t6", name: "CAN / SPI / I2C", category: "tools", reason: "Common peripheral buses in automotive and industrial silicon", alternatives: ["Ethernet TSN"], priority: "recommended" },
+        { id: "t7", name: "VCS / Xcelium", category: "testing", reason: "RTL simulation and regression throughput", alternatives: ["Questa"], priority: "must-have" },
+        { id: "t8", name: "Verdi / waveform debug", category: "tools", reason: "Debug of failing DV and silicon issues", alternatives: ["DVE"], priority: "recommended" },
+        { id: "t9", name: "MATLAB / Simulink", category: "ai-ml", reason: "Algorithm modeling and plant models for HIL", alternatives: ["Python SciPy"], priority: "optional" },
+        { id: "t10", name: "Jenkins / farm CI", category: "devops", reason: "Nightly regressions and coverage dashboards", alternatives: ["GitLab CI"], priority: "must-have" },
+        { id: "t11", name: "JTAG / Lauterbach", category: "tools", reason: "On-target debug during bring-up", alternatives: ["OpenOCD"], priority: "recommended" },
+        { id: "t12", name: "ISO 26262 / FuSa tooling", category: "tools", reason: "Safety case and FMEDA evidence if automotive", alternatives: ["IEC 61508"], priority: "optional" },
+      ],
+      phases: [
+        { id: "p1", name: "Architecture & Specs", durationWeeks: 3, order: 1, deliverables: ["System architecture", "Interface ICD", "Verification plan"], teamInvolved: ["Systems Architect", "Program Manager"], color: "#6366f1" },
+        { id: "p2", name: "RTL / Firmware Kickoff", durationWeeks: 4, order: 2, deliverables: ["Block RTL skeleton", "BSP bring-up", "TB scaffolding"], teamInvolved: ["RTL Designer", "Firmware Engineer", "DV Engineer"], color: "#8b5cf6" },
+        { id: "p3", name: "Feature Implementation", durationWeeks: Math.max(6, Math.round(input.durationMonths * 1.5)), order: 3, deliverables: ["Feature RTL/FW", "Unit sequences", "Coverage ramps"], teamInvolved: ["RTL Designer", "Firmware Engineer", "DV Engineer"], color: "#ec4899" },
+        { id: "p4", name: "Integration & HIL", durationWeeks: 4, order: 4, deliverables: ["System regressions", "HIL scenarios", "Bug scrub"], teamInvolved: ["Hardware Validation", "Firmware Engineer", "DV Engineer"], color: "#f97316" },
+        { id: "p5", name: "Release / Tapeout Gate", durationWeeks: 3, order: 5, deliverables: ["Sign-off checklist", "Release notes", "Lab handoff"], teamInvolved: ["All Team"], color: "#10b981" },
+      ],
+      skills: [
+        { id: "s1", skill: "Embedded C/C++", category: "technical", level: "advanced", rolesNeeding: ["Firmware Engineer"] },
+        { id: "s2", skill: "RTOS & drivers", category: "technical", level: "advanced", rolesNeeding: ["Firmware Engineer"] },
+        { id: "s3", skill: "SystemVerilog RTL", category: "technical", level: "advanced", rolesNeeding: ["RTL Designer"] },
+        { id: "s4", skill: "UVM / coverage", category: "technical", level: "advanced", rolesNeeding: ["DV Engineer"] },
+        { id: "s5", skill: "SoC architecture", category: "technical", level: "expert", rolesNeeding: ["Systems Architect"] },
+        { id: "s6", skill: "Lab bring-up / HIL", category: "technical", level: "intermediate", rolesNeeding: ["Hardware Validation"] },
+        { id: "s7", skill: "Functional safety", category: "domain", level: "intermediate", rolesNeeding: ["Systems Architect", "Program Manager"] },
+        { id: "s8", skill: "Cross-team communication", category: "soft", level: "advanced", rolesNeeding: ["Program Manager", "Systems Architect"] },
+        { id: "s9", skill: "Python automation", category: "technical", level: "intermediate", rolesNeeding: ["DV Engineer", "Firmware Engineer"] },
+        { id: "s10", skill: "Timing / power awareness", category: "domain", level: "intermediate", rolesNeeding: ["RTL Designer"] },
+      ],
+      recommendations: [
+        "Freeze critical interfaces early and track ICD changes in a weekly architecture forum",
+        "Stand up nightly UVM regressions with coverage dashboards before feature merge pressure peaks",
+        "Book HIL/lab time in advance of bring-up milestones to avoid schedule slips",
+        "Pair firmware and DV owners on each major peripheral to catch protocol mismatches early",
+      ],
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  if (isData) {
+    return {
+      id,
+      projectName: input.name,
+      summary: `This ${input.complexity} ${input.domain} initiative will run for ${input.durationMonths} months, focusing on reliable data pipelines, analytics UX for engineers, and model-assisted insights with clear ownership of data quality.`,
+      totalTeamSize: 7,
+      estimatedCost: input.complexity === "enterprise" ? "$400k-$900k" : "$150k-$400k",
+      riskLevel: "medium",
+      keyRisks: [
+        "Inconsistent fab/tool data schemas across sources",
+        "Model drift without monitoring",
+        "Stakeholder adoption if dashboards lag shop-floor needs",
+      ],
+      teamRoles: [
+        { id: "r1", title: "Data Architect", count: 1, level: "lead", skills: ["Data modeling", "Pipelines", "Governance"], responsibilities: ["Platform design", "Source contracts"], critical: true },
+        { id: "r2", title: "Data Engineer", count: 2, level: "mid", skills: ["Spark", "SQL", "ETL"], responsibilities: ["Ingestion jobs", "Warehouse models"], critical: true },
+        { id: "r3", title: "ML Engineer", count: 1, level: "senior", skills: ["Python", "Feature stores", "Model ops"], responsibilities: ["Defect models", "Evaluation"], critical: false },
+        { id: "r4", title: "Full-Stack Engineer", count: 2, level: "mid", skills: ["React", "APIs", "TypeScript"], responsibilities: ["Dashboards", "Services"], critical: true },
+        { id: "r5", title: "Product Manager", count: 1, level: "senior", skills: ["Roadmapping", "Fab stakeholder mgmt"], responsibilities: ["Prioritization", "UAT"], critical: true },
+      ],
+      techStack: [
+        { id: "t1", name: "Python", category: "backend", reason: "Data and ML tooling language of record", alternatives: ["Scala"], priority: "must-have" },
+        { id: "t2", name: "Spark", category: "backend", reason: "Large wafer/parametric batch processing", alternatives: ["Flink"], priority: "must-have" },
+        { id: "t3", name: "PostgreSQL", category: "database", reason: "Serving layer for curated metrics", alternatives: ["Snowflake"], priority: "must-have" },
+        { id: "t4", name: "React", category: "frontend", reason: "Interactive yield and excursion dashboards", alternatives: ["Vue"], priority: "must-have" },
+        { id: "t5", name: "AWS", category: "cloud", reason: "Storage, compute, and orchestration", alternatives: ["Azure"], priority: "recommended" },
+        { id: "t6", name: "dbt / Airflow", category: "devops", reason: "Transform scheduling and lineage", alternatives: ["Dagster"], priority: "recommended" },
+      ],
+      phases: [
+        { id: "p1", name: "Data Discovery", durationWeeks: 3, order: 1, deliverables: ["Source inventory", "Quality baseline"], teamInvolved: ["Data Architect", "Product Manager"], color: "#6366f1" },
+        { id: "p2", name: "Pipeline MVP", durationWeeks: 5, order: 2, deliverables: ["Ingestion", "Core marts"], teamInvolved: ["Data Engineer"], color: "#8b5cf6" },
+        { id: "p3", name: "Analytics UI", durationWeeks: Math.round(input.durationMonths * 1.5), order: 3, deliverables: ["Dashboards", "Alerting"], teamInvolved: ["Full-Stack Engineer", "ML Engineer"], color: "#ec4899" },
+        { id: "p4", name: "Pilot & Harden", durationWeeks: 3, order: 4, deliverables: ["UAT", "Runbooks"], teamInvolved: ["All Team"], color: "#10b981" },
+      ],
+      skills: [
+        { id: "s1", skill: "SQL / warehousing", category: "technical", level: "advanced", rolesNeeding: ["Data Engineer"] },
+        { id: "s2", skill: "Spark / ETL", category: "technical", level: "advanced", rolesNeeding: ["Data Engineer"] },
+        { id: "s3", skill: "React dashboards", category: "technical", level: "intermediate", rolesNeeding: ["Full-Stack Engineer"] },
+        { id: "s4", skill: "Semiconductor yield domain", category: "domain", level: "intermediate", rolesNeeding: ["Product Manager", "Data Architect"] },
+        { id: "s5", skill: "ML ops basics", category: "technical", level: "intermediate", rolesNeeding: ["ML Engineer"] },
+      ],
+      recommendations: [
+        "Define wafer/lot grain keys with process engineering before building marts",
+        "Ship one high-value excursion dashboard early to win fab user trust",
+        "Add data contracts on MES/probe feeds to reduce silent schema breaks",
+      ],
+      createdAt: new Date().toISOString(),
+    };
+  }
+
   return {
     id,
     projectName: input.name,
-    summary: `This ${input.complexity}-complexity ${input.domain} project will be delivered over ${input.durationMonths} months using a modern, scalable architecture. The team will follow agile methodology with 2-week sprints, ensuring iterative delivery and continuous feedback loops.`,
+    summary: `This ${input.complexity}-complexity ${input.domain} project will be delivered over ${input.durationMonths} months using a modern, scalable architecture with iterative delivery.`,
     totalTeamSize: 8,
     estimatedCost: input.complexity === "enterprise" ? "$500k-$1M" : input.complexity === "high" ? "$200k-$500k" : "$80k-$200k",
     riskLevel: input.complexity === "low" ? "low" : input.complexity === "high" || input.complexity === "enterprise" ? "high" : "medium",
@@ -201,13 +322,9 @@ function getMockPlan(input: ProjectInput): ProjectPlan {
       { id: "t3", name: "TypeScript", category: "tools", reason: "Type safety reduces bugs and improves DX", alternatives: ["JavaScript"], priority: "must-have" },
       { id: "t4", name: "Node.js", category: "backend", reason: "JavaScript runtime for unified codebase", alternatives: ["Python/FastAPI", "Go"], priority: "must-have" },
       { id: "t5", name: "PostgreSQL", category: "database", reason: "Reliable relational DB with excellent JSON support", alternatives: ["MySQL", "MongoDB"], priority: "must-have" },
-      { id: "t6", name: "Redis", category: "database", reason: "In-memory cache for performance", alternatives: ["Memcached"], priority: "recommended" },
-      { id: "t7", name: "Docker", category: "devops", reason: "Containerization for consistent environments", alternatives: [], priority: "must-have" },
-      { id: "t8", name: "Kubernetes", category: "devops", reason: "Container orchestration for scaling", alternatives: ["AWS ECS"], priority: "recommended" },
-      { id: "t9", name: "AWS", category: "cloud", reason: "Comprehensive cloud platform", alternatives: ["GCP", "Azure"], priority: "must-have" },
-      { id: "t10", name: "Tailwind CSS", category: "frontend", reason: "Utility-first CSS for rapid UI development", alternatives: ["styled-components"], priority: "recommended" },
-      { id: "t11", name: "Jest + RTL", category: "testing", reason: "Standard testing stack for React apps", alternatives: ["Vitest"], priority: "must-have" },
-      { id: "t12", name: "GitHub Actions", category: "devops", reason: "CI/CD pipeline automation", alternatives: ["Jenkins", "CircleCI"], priority: "recommended" },
+      { id: "t6", name: "Docker", category: "devops", reason: "Containerization for consistent environments", alternatives: [], priority: "must-have" },
+      { id: "t7", name: "AWS", category: "cloud", reason: "Comprehensive cloud platform", alternatives: ["GCP", "Azure"], priority: "must-have" },
+      { id: "t8", name: "GitHub Actions", category: "devops", reason: "CI/CD pipeline automation", alternatives: ["Jenkins", "CircleCI"], priority: "recommended" },
     ],
     phases: [
       { id: "p1", name: "Discovery & Planning", durationWeeks: 2, order: 1, deliverables: ["Technical spec", "Architecture doc", "Sprint backlog"], teamInvolved: ["Tech Lead", "Product Manager"], color: "#6366f1" },
@@ -220,18 +337,12 @@ function getMockPlan(input: ProjectInput): ProjectPlan {
       { id: "s1", skill: "React / Next.js", category: "technical", level: "advanced", rolesNeeding: ["Full-Stack Engineer", "Tech Lead"] },
       { id: "s2", skill: "TypeScript", category: "technical", level: "advanced", rolesNeeding: ["Full-Stack Engineer", "Tech Lead"] },
       { id: "s3", skill: "REST API Design", category: "technical", level: "intermediate", rolesNeeding: ["Full-Stack Engineer", "Tech Lead"] },
-      { id: "s4", skill: "SQL / PostgreSQL", category: "technical", level: "intermediate", rolesNeeding: ["Full-Stack Engineer"] },
-      { id: "s5", skill: "Docker / Kubernetes", category: "technical", level: "advanced", rolesNeeding: ["DevOps Engineer"] },
-      { id: "s6", skill: "CI/CD Pipelines", category: "technical", level: "intermediate", rolesNeeding: ["DevOps Engineer"] },
-      { id: "s7", skill: "Agile / Scrum", category: "soft", level: "intermediate", rolesNeeding: ["Product Manager", "Tech Lead"] },
-      { id: "s8", skill: "Communication", category: "soft", level: "advanced", rolesNeeding: ["Product Manager", "Tech Lead"] },
-      { id: "s9", skill: "Figma / Design Tools", category: "technical", level: "advanced", rolesNeeding: ["UI/UX Designer"] },
-      { id: "s10", skill: "Test Automation", category: "technical", level: "intermediate", rolesNeeding: ["QA Engineer"] },
+      { id: "s4", skill: "Docker / Kubernetes", category: "technical", level: "advanced", rolesNeeding: ["DevOps Engineer"] },
+      { id: "s5", skill: "Agile / Scrum", category: "soft", level: "intermediate", rolesNeeding: ["Product Manager", "Tech Lead"] },
     ],
     recommendations: [
       "Start with a technical spike in week 1 to validate key architectural decisions",
       "Establish coding standards and PR review guidelines before development begins",
-      "Implement feature flags to enable safe, incremental production releases",
       "Schedule weekly stakeholder demos to gather early feedback and prevent scope drift",
     ],
     createdAt: new Date().toISOString(),

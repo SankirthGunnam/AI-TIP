@@ -21,28 +21,40 @@ interface Props {
 
 const EXAMPLE_PROJECTS = [
   {
-    name: "HealthTrack Pro",
+    name: "AutoSense MCU Firmware",
     description:
-      "A patient management platform for small clinics. Includes appointment scheduling, electronic health records, prescription management, billing integration, and telemedicine video calls.",
-    domain: "healthcare" as ProjectDomain,
+      "Next-gen automotive sensor MCU firmware for radar and camera fusion. Includes RTOS bring-up, SPI/I2C/CAN drivers, ISO 26262 safety diagnostics, OTA update path, and HIL validation against vehicle ECUs.",
+    domain: "embedded" as ProjectDomain,
     complexity: "high" as ProjectComplexity,
     durationMonths: 9,
+    existingTech: "C/C++, FreeRTOS, ARM Cortex-M, CAN-FD, MATLAB/Simulink",
   },
   {
-    name: "RetailAI Analytics",
+    name: "PowerSoC DV Platform",
     description:
-      "Real-time sales analytics and demand forecasting SaaS for retail chains. Uses ML to predict inventory needs, detect fraud, and generate personalized promotions.",
-    domain: "ml-ai" as ProjectDomain,
+      "Design verification platform for a new power-management SoC. Build UVM testbenches, constrained-random sequences, coverage closure for PMIC blocks, gate-level sim, and regression automation on the farm.",
+    domain: "embedded" as ProjectDomain,
     complexity: "enterprise" as ProjectComplexity,
     durationMonths: 12,
+    existingTech: "SystemVerilog, UVM, Verdi, VCS/Xcelium, Python regressions",
   },
   {
-    name: "DeliverEase App",
+    name: "Edge Vision Accelerator",
     description:
-      "Last-mile delivery mobile app for drivers and customers. Real-time tracking, route optimization, in-app chat, proof of delivery, and driver earnings dashboard.",
-    domain: "mobile" as ProjectDomain,
-    complexity: "medium" as ProjectComplexity,
-    durationMonths: 5,
+      "Low-power NPU IP and firmware for on-device vision inference in industrial cameras. RTL for MAC array, PCIe/AXI host interface, driver + SDK, quantization tooling, and silicon bring-up on the first tapeout.",
+    domain: "embedded" as ProjectDomain,
+    complexity: "enterprise" as ProjectComplexity,
+    durationMonths: 14,
+    existingTech: "Verilog/SystemVerilog, C, RISC-V, AXI, OpenCL/TensorRT-edge",
+  },
+  {
+    name: "Fab Yield Analytics",
+    description:
+      "Internal web platform for semiconductor fab yield analysis. Ingests wafer probe and parametric data, flags excursion lots, root-cause dashboards for process engineers, and ML-assisted defect pattern clustering.",
+    domain: "data" as ProjectDomain,
+    complexity: "high" as ProjectComplexity,
+    durationMonths: 8,
+    existingTech: "Python, React, PostgreSQL, Spark, AWS",
   },
 ];
 
@@ -50,7 +62,7 @@ export default function ProjectInputForm({ onSubmit, loading }: Props) {
   const [form, setForm] = useState<ProjectInput>({
     name: "",
     description: "",
-    domain: "web",
+    domain: "embedded",
     complexity: "medium",
     durationMonths: 6,
     budget: "",
@@ -68,7 +80,15 @@ export default function ProjectInputForm({ onSubmit, loading }: Props) {
   };
 
   const loadExample = (ex: (typeof EXAMPLE_PROJECTS)[0]) => {
-    setForm((f) => ({ ...f, ...ex }));
+    setForm((f) => ({
+      ...f,
+      name: ex.name,
+      description: ex.description,
+      domain: ex.domain,
+      complexity: ex.complexity,
+      durationMonths: ex.durationMonths,
+      existingTech: ex.existingTech ?? "",
+    }));
   };
 
   return (

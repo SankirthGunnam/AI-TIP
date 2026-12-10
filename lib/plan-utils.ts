@@ -5,7 +5,7 @@ export const DOMAIN_LABELS: Record<string, string> = {
   mobile: "Mobile App",
   data: "Data / Analytics",
   "ml-ai": "ML / AI",
-  embedded: "Embedded / IoT",
+  embedded: "Semiconductor / Embedded",
   "cloud-infra": "Cloud Infrastructure",
   fintech: "FinTech",
   healthcare: "Healthcare",
