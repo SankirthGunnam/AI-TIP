@@ -509,6 +509,16 @@ function toMatchPayload(json: StaffMatchResponse | null): MatchPayload | null {
   };
 }
 
+const FIT_OPTS = { padding: 0.18, duration: 280, maxZoom: 1.0, minZoom: 0.55 } as const;
+
+const DEFAULT_EXPANDED: Record<string, boolean> = {
+  "group-roles": true,
+  "group-staff": false,
+  "group-tech": false,
+  "group-phases": true,
+  "group-skills": false,
+};
+
 function GraphZoomToolbar({ className }: { className?: string }) {
   const { zoomIn, zoomOut, fitView } = useReactFlow();
   return (
@@ -536,7 +546,7 @@ function GraphZoomToolbar({ className }: { className?: string }) {
       </button>
       <button
         type="button"
-        onClick={() => fitView({ padding: 0.12, duration: 280, maxZoom: 1.05 })}
+        onClick={() => fitView({ ...FIT_OPTS, duration: 200 })}
         className="flex h-8 w-8 items-center justify-center border-l border-slate-100 text-slate-700 hover:bg-slate-50"
         aria-label="Fit view"
       >
@@ -591,17 +601,20 @@ function GraphCanvas({
   nodes,
   edges,
   onSelect,
+  fitToken,
 }: {
   nodes: Node[];
   edges: Edge[];
   onSelect: (data: PlanNodeData | null) => void;
+  /** Bump only when the viewport should re-center (new plan / collapse), not on every rematch. */
+  fitToken: string;
 }) {
   const { fitView } = useReactFlow();
 
   useEffect(() => {
-    const t = setTimeout(() => fitView({ padding: 0.1, duration: 280, maxZoom: 1.05 }), 50);
+    const t = setTimeout(() => fitView({ ...FIT_OPTS }), 60);
     return () => clearTimeout(t);
-  }, [nodes, fitView]);
+  }, [fitToken, fitView]);
 
   const onNodeClick = useCallback(
     (_event: MouseEvent, node: Node) => {
@@ -621,10 +634,9 @@ function GraphCanvas({
       edges={edges}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
-      onInit={() => fitView({ padding: 0.1, duration: 280, maxZoom: 1.05 })}
+      onInit={() => fitView({ ...FIT_OPTS })}
       onNodeClick={onNodeClick}
-      fitView
-      minZoom={0.2}
+      minZoom={0.45}
       maxZoom={1.6}
       nodesDraggable
       nodesConnectable={false}
@@ -670,14 +682,16 @@ function PlanGraphInner({ plan }: Props) {
   } = useStaffMatch(plan.teamRoles);
   const staff = useMemo(() => toMatchPayload(staffResponse), [staffResponse]);
   const [selected, setSelected] = useState<PlanNodeData | null>(null);
-  // FreeRTOS-style: start with one branch open so the map stays readable
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({
-    "group-roles": true,
-    "group-staff": false,
-    "group-tech": false,
-    "group-phases": true,
-    "group-skills": false,
-  });
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(DEFAULT_EXPANDED);
+  const [fitToken, setFitToken] = useState(`${plan.id}:init`);
+
+  // Regenerating a plan must reset branch open-state and recenter — otherwise
+  // "Expand all" + auto-fit zooms the map into a skinny vertical strip.
+  useEffect(() => {
+    setExpanded(DEFAULT_EXPANDED);
+    setSelected(null);
+    setFitToken(`${plan.id}:${Date.now()}`);
+  }, [plan.id]);
 
   const onToggle = useCallback((branchId: string) => {
     setExpanded((prev) => ({ ...prev, [branchId]: !prev[branchId] }));
@@ -693,7 +707,7 @@ function PlanGraphInner({ plan }: Props) {
     [plan, branches, expanded, onToggle]
   );
 
-  const expandAll = () =>
+  const expandAll = () => {
     setExpanded({
       "group-roles": true,
       "group-staff": true,
@@ -701,7 +715,10 @@ function PlanGraphInner({ plan }: Props) {
       "group-phases": true,
       "group-skills": true,
     });
-  const collapseAll = () =>
+    // Keep current zoom — fitting the full expanded tree is what crushed the layout.
+  };
+
+  const collapseAll = () => {
     setExpanded({
       "group-roles": false,
       "group-staff": false,
@@ -709,6 +726,22 @@ function PlanGraphInner({ plan }: Props) {
       "group-phases": false,
       "group-skills": false,
     });
+    setFitToken(`${plan.id}:collapse:${Date.now()}`);
+  };
+
+  const onRematch = async () => {
+    // Focus the Staff branch only so rematch doesn't explode the whole map.
+    setExpanded({
+      "group-roles": false,
+      "group-staff": true,
+      "group-tech": false,
+      "group-phases": false,
+      "group-skills": false,
+    });
+    setSelected(null);
+    await rematch();
+    setFitToken(`${plan.id}:staff:${Date.now()}`);
+  };
 
   return (
     <div className="space-y-3">
@@ -716,7 +749,8 @@ function PlanGraphInner({ plan }: Props) {
         <div>
           <h2 className="font-heading text-lg font-semibold text-slate-900">Plan graph</h2>
           <p className="text-xs text-slate-400">
-            Horizontal mind map — click a node for details. Only Phases are sequenced.
+            Horizontal mind map — expand one branch at a time for a clearer layout. Click a node for
+            details.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -736,7 +770,7 @@ function PlanGraphInner({ plan }: Props) {
           </button>
           <button
             type="button"
-            onClick={() => void rematch()}
+            onClick={() => void onRematch()}
             disabled={staffLoading || plan.teamRoles.length === 0}
             className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50"
           >
@@ -761,7 +795,13 @@ function PlanGraphInner({ plan }: Props) {
       </div>
 
       <div className="relative h-[min(62vh,560px)] w-full overflow-hidden rounded-2xl border border-slate-200 bg-[#f8fafb] shadow-inner lg:h-[min(68vh,640px)]">
-        <GraphCanvas nodes={nodes} edges={edges} onSelect={setSelected} />
+        <GraphCanvas
+          key={plan.id}
+          nodes={nodes}
+          edges={edges}
+          onSelect={setSelected}
+          fitToken={fitToken}
+        />
         {selected && (
           <div
             className="absolute bottom-28 right-3 z-20 w-[min(100%-1.5rem,320px)]"
@@ -778,7 +818,7 @@ function PlanGraphInner({ plan }: Props) {
 
 export default function PlanGraphView({ plan }: Props) {
   return (
-    <ReactFlowProvider>
+    <ReactFlowProvider key={plan.id}>
       <PlanGraphInner plan={plan} />
     </ReactFlowProvider>
   );
