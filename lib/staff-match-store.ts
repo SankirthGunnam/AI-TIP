@@ -51,10 +51,17 @@ type Entry = {
   loading: boolean;
 };
 
+type Snapshot = {
+  entry: Entry;
+  orgStats: OrgStats | null;
+  orgStatsLoading: boolean;
+};
+
 type Store = {
   entry: Entry;
   orgStats: OrgStats | null;
   orgStatsLoading: boolean;
+  snapshot: Snapshot;
   listeners: Set<() => void>;
 };
 
@@ -62,10 +69,24 @@ const store: Store = {
   entry: { key: "", data: null, error: "", loading: false },
   orgStats: null,
   orgStatsLoading: false,
+  snapshot: {
+    entry: { key: "", data: null, error: "", loading: false },
+    orgStats: null,
+    orgStatsLoading: false,
+  },
   listeners: new Set(),
 };
 
+function refreshSnapshot() {
+  store.snapshot = {
+    entry: store.entry,
+    orgStats: store.orgStats,
+    orgStatsLoading: store.orgStatsLoading,
+  };
+}
+
 function notify() {
+  refreshSnapshot();
   for (const listener of store.listeners) listener();
 }
 
@@ -82,16 +103,9 @@ export function subscribeStaffMatch(listener: () => void): () => void {
   };
 }
 
-export function getStaffMatchSnapshot(): {
-  entry: Entry;
-  orgStats: OrgStats | null;
-  orgStatsLoading: boolean;
-} {
-  return {
-    entry: store.entry,
-    orgStats: store.orgStats,
-    orgStatsLoading: store.orgStatsLoading,
-  };
+export function getStaffMatchSnapshot(): Snapshot {
+  // Must return a stable reference when nothing changed (useSyncExternalStore).
+  return store.snapshot;
 }
 
 export function peekStaffMatch(roles: TeamRole[]): StaffMatchResponse | null {
