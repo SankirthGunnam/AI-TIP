@@ -1,11 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Home, MessageSquare, PanelRight } from "lucide-react";
 import ChatPane from "@/components/studio/ChatPane";
 import StudioPane from "@/components/studio/StudioPane";
 import { ProjectInput, ProjectPlan } from "@/types/plan";
 import { cn } from "@/lib/utils";
+import {
+  loadRecentProjects,
+  saveRecentProject,
+  type RecentProject,
+} from "@/lib/recent-projects";
 
 type MobilePane = "chat" | "plan";
 
@@ -15,6 +20,11 @@ export default function HomePage() {
   const [loading, setLoading] = useState(false);
   const [mobilePane, setMobilePane] = useState<MobilePane>("chat");
   const [chatResetKey, setChatResetKey] = useState(0);
+  const [recentProjects, setRecentProjects] = useState<RecentProject[]>([]);
+
+  useEffect(() => {
+    setRecentProjects(loadRecentProjects());
+  }, []);
 
   const handleGenerate = async (formInput: ProjectInput) => {
     setLoading(true);
@@ -27,7 +37,9 @@ export default function HomePage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to generate plan");
-      setPlan(data as ProjectPlan);
+      const nextPlan = data as ProjectPlan;
+      setPlan(nextPlan);
+      setRecentProjects(saveRecentProject(nextPlan, formInput));
       setMobilePane("plan");
     } finally {
       setLoading(false);
@@ -43,6 +55,13 @@ export default function HomePage() {
     setInput(null);
     setLoading(false);
     setMobilePane("chat");
+    setChatResetKey((k) => k + 1);
+  };
+
+  const openRecent = (project: RecentProject) => {
+    setPlan(project.plan);
+    setInput(project.input);
+    setMobilePane("plan");
     setChatResetKey((k) => k + 1);
   };
 
@@ -118,6 +137,7 @@ export default function HomePage() {
             loading={loading}
             onGenerate={handleGenerate}
             notebookTitle={notebookTitle}
+            onNewPlan={goHome}
           />
         </section>
 
@@ -127,7 +147,14 @@ export default function HomePage() {
             mobilePane === "plan" ? "flex h-full flex-col" : "hidden lg:flex lg:h-full lg:flex-col"
           )}
         >
-          <StudioPane plan={plan} loading={loading} onRegenerate={handleRegenerate} />
+          <StudioPane
+            plan={plan}
+            loading={loading}
+            onRegenerate={handleRegenerate}
+            recentProjects={recentProjects}
+            onOpenRecent={openRecent}
+            onRecentChanged={setRecentProjects}
+          />
         </section>
       </div>
     </div>

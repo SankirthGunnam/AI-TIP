@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowUp, Loader2, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
-import { ProjectInput, ProjectDomain, ProjectComplexity, ProjectPlan } from "@/types/plan";
+import { ArrowUp, Loader2, Plus, ThumbsDown, ThumbsUp } from "lucide-react";
+import { ProjectInput, ProjectPlan } from "@/types/plan";
 import { cn } from "@/lib/utils";
+import PlanBriefTemplate from "@/components/studio/PlanBriefTemplate";
 
 type ChatRole = "user" | "assistant" | "system";
 
@@ -12,43 +13,6 @@ export type ChatMessage = {
   role: ChatRole;
   content: string;
 };
-
-const EXAMPLES: Array<{
-  name: string;
-  description: string;
-  domain: ProjectDomain;
-  complexity: ProjectComplexity;
-  durationMonths: number;
-  existingTech: string;
-}> = [
-  {
-    name: "5G NR RF Transceiver IP",
-    description:
-      "Smartphone cellular RF transceiver IP for Sub-6 GHz 5G NR. Covers RFFE control, TX/RX chain bring-up, AGC/AFC calibration firmware, carrier aggregation support, coexistence with Wi‑Fi/BT, and phone-level RF validation against 3GPP conformance.",
-    domain: "embedded",
-    complexity: "enterprise",
-    durationMonths: 12,
-    existingTech: "SystemVerilog, C firmware, MATLAB RF toolbox, Specman/UVM, R&S CMW, Spectrum analyzer",
-  },
-  {
-    name: "Wi‑Fi 7 Connectivity SoC",
-    description:
-      "Next-gen Wi‑Fi 7 (802.11be) connectivity SoC for flagship smartphones. Includes MAC/PHY integration, multi-link operation, OFDMA/MU-MIMO features, host driver & firmware, RF calibration, and interoperability testing.",
-    domain: "embedded",
-    complexity: "enterprise",
-    durationMonths: 14,
-    existingTech: "SystemVerilog, UVM, C/C++ FW, Linux/Android HAL, Wi‑Fi sniffer",
-  },
-  {
-    name: "System LSI Modem DV",
-    description:
-      "Design verification program for a smartphone cellular modem System LSI block. Build UVM/formal environments for L1 control and DSP datapaths, coverage closure, and regression farm automation before tapeout.",
-    domain: "embedded",
-    complexity: "high",
-    durationMonths: 10,
-    existingTech: "SystemVerilog, UVM, Verdi, VCS/Xcelium, Python regressions",
-  },
-];
 
 function answerFromPlan(question: string, plan: ProjectPlan): string {
   const q = question.toLowerCase();
@@ -85,52 +49,37 @@ function answerFromPlan(question: string, plan: ProjectPlan): string {
   return `I can help with this plan’s team, staff match, tech, phases, skills, or risks. Try asking “Who’s on the team?” or “Show the phases.” You can also explore the mind map and widgets on the right.`;
 }
 
-function toInputFromText(text: string, example?: (typeof EXAMPLES)[0]): ProjectInput {
-  if (example) {
-    return {
-      name: example.name,
-      description: example.description,
-      domain: example.domain,
-      complexity: example.complexity,
-      durationMonths: example.durationMonths,
-      existingTech: example.existingTech,
-    };
-  }
-  const firstLine = text.split("\n")[0].trim().slice(0, 80);
-  return {
-    name: firstLine.length > 8 ? firstLine : "New project plan",
-    description: text.trim(),
-    domain: "embedded",
-    complexity: "medium",
-    durationMonths: 6,
-  };
-}
-
 interface Props {
   plan: ProjectPlan | null;
   loading: boolean;
   onGenerate: (input: ProjectInput) => Promise<void>;
   notebookTitle: string;
+  onNewPlan?: () => void;
 }
 
-export default function ChatPane({ plan, loading, onGenerate, notebookTitle }: Props) {
+export default function ChatPane({ plan, loading, onGenerate, notebookTitle, onNewPlan }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: "welcome",
       role: "assistant",
       content:
-        "Describe a semiconductor, RF, or firmware program and I’ll draft a talent plan. Or pick an example below — the mind map and widgets will update on the right.",
+        "Use the plan brief below to describe your program — name, scope, domain, and duration. Prefill an example if you want a head start. Recent plans appear on the right.",
     },
   ]);
   const [draft, setDraft] = useState("");
+  const [showTemplate, setShowTemplate] = useState(!plan);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, loading]);
+  }, [messages, loading, showTemplate]);
 
   useEffect(() => {
-    if (!plan) return;
+    if (!plan) {
+      setShowTemplate(true);
+      return;
+    }
+    setShowTemplate(false);
     setMessages((prev) => {
       const already = prev.some((m) => m.id === `plan-${plan.id}`);
       if (already) return prev;
@@ -139,71 +88,106 @@ export default function ChatPane({ plan, loading, onGenerate, notebookTitle }: P
         {
           id: `plan-${plan.id}`,
           role: "assistant",
-          content: `Here’s a plan for **${plan.projectName}**.\n\n${plan.summary}\n\n• Team size: ${plan.totalTeamSize}\n• Risk: ${plan.riskLevel}\n• Cost: ${plan.estimatedCost}\n• Phases: ${plan.phases.length}\n\nExplore the mind map or widgets on the right, or ask me about team, tech, phases, skills, or staffing.`,
+          content: `Here’s a plan for **${plan.projectName}**.\n\n${plan.summary}\n\n• Team size: ${plan.totalTeamSize}\n• Risk: ${plan.riskLevel}\n• Cost: ${plan.estimatedCost}\n• Phases: ${plan.phases.length}\n\nExplore the mind map or widgets on the right, or ask me about team, tech, phases, skills, or staffing. Tap + to start another brief.`,
         },
       ];
     });
   }, [plan]);
 
-  const send = async (text: string, example?: (typeof EXAMPLES)[0]) => {
-    const trimmed = text.trim();
-    if (!trimmed || loading) return;
-
-    const userMsg: ChatMessage = {
-      id: `u-${Date.now()}`,
-      role: "user",
-      content: trimmed,
-    };
-    setMessages((m) => [...m, userMsg]);
-    setDraft("");
-
-    if (!plan || example) {
-      const input = toInputFromText(trimmed, example);
+  const submitBrief = async (input: ProjectInput) => {
+    setMessages((m) => [
+      ...m,
+      {
+        id: `u-${Date.now()}`,
+        role: "user",
+        content: `Create a plan for **${input.name}**\n\n${input.description}`,
+      },
+      {
+        id: `s-${Date.now()}`,
+        role: "system",
+        content: "Generating plan — team, tech, phases, and skills…",
+      },
+    ]);
+    setShowTemplate(false);
+    try {
+      await onGenerate(input);
+    } catch {
+      setShowTemplate(true);
       setMessages((m) => [
         ...m,
         {
-          id: `s-${Date.now()}`,
-          role: "system",
-          content: "Generating plan — team, tech, phases, skills, and roster match…",
+          id: `e-${Date.now()}`,
+          role: "assistant",
+          content: "I couldn’t generate that plan. Check the brief and try again.",
         },
       ]);
-      try {
-        await onGenerate(input);
-      } catch {
-        setMessages((m) => [
-          ...m,
-          {
-            id: `e-${Date.now()}`,
-            role: "assistant",
-            content: "I couldn’t generate that plan. Try again or pick another example.",
-          },
-        ]);
-      }
+    }
+  };
+
+  const sendFollowUp = async (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed || loading) return;
+
+    setMessages((m) => [...m, { id: `u-${Date.now()}`, role: "user", content: trimmed }]);
+    setDraft("");
+
+    if (!plan) {
+      setShowTemplate(true);
+      setMessages((m) => [
+        ...m,
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          content: "Fill in the plan brief (or tap +) so I know the project scope, then generate.",
+        },
+      ]);
       return;
     }
 
     const reply = answerFromPlan(trimmed, plan);
+    setMessages((m) => [...m, { id: `a-${Date.now()}`, role: "assistant", content: reply }]);
+  };
+
+  const openNewBrief = () => {
+    onNewPlan?.();
+    setShowTemplate(true);
     setMessages((m) => [
       ...m,
-      { id: `a-${Date.now()}`, role: "assistant", content: reply },
+      {
+        id: `a-new-${Date.now()}`,
+        role: "assistant",
+        content: "Starting a new plan brief. Fill the fields below, or prefill an example.",
+      },
     ]);
   };
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    void send(draft);
+    void sendFollowUp(draft);
   };
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#f7f8fa]">
-      <div className="flex items-center gap-2 border-b border-slate-200/80 px-4 py-3">
-        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-teal-700 text-xs font-bold text-white">
-          A
+      <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-teal-700 text-xs font-bold text-white">
+            A
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-slate-900">{notebookTitle}</p>
+            <p className="text-[11px] text-slate-500">Chat · plan briefing</p>
+          </div>
         </div>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-slate-900">{notebookTitle}</p>
-          <p className="text-[11px] text-slate-500">Chat · plan briefing</p>
-        </div>
+        <button
+          type="button"
+          onClick={openNewBrief}
+          disabled={loading}
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-teal-300 hover:bg-teal-50 disabled:opacity-40"
+          aria-label="New plan brief"
+          title="New plan brief"
+        >
+          <Plus className="h-4 w-4" />
+        </button>
       </div>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
@@ -234,6 +218,11 @@ export default function ChatPane({ plan, loading, onGenerate, notebookTitle }: P
             )}
           </div>
         ))}
+
+        {showTemplate && !loading && (
+          <PlanBriefTemplate loading={loading} onSubmit={submitBrief} />
+        )}
+
         {loading && (
           <div className="inline-flex items-center gap-2 rounded-2xl bg-white px-3.5 py-3 text-sm text-slate-600 shadow-sm ring-1 ring-slate-200/80">
             <Loader2 className="h-4 w-4 animate-spin text-teal-700" />
@@ -243,38 +232,34 @@ export default function ChatPane({ plan, loading, onGenerate, notebookTitle }: P
         <div ref={bottomRef} />
       </div>
 
-      {!plan && !loading && (
-        <div className="space-y-2 border-t border-slate-200/60 px-4 py-3">
-          <p className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide text-slate-400">
-            <Sparkles className="h-3 w-3" /> Examples
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {EXAMPLES.map((ex) => (
-              <button
-                key={ex.name}
-                type="button"
-                onClick={() => void send(`Plan: ${ex.name}\n\n${ex.description}`, ex)}
-                className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-left text-xs text-slate-700 transition hover:border-teal-300 hover:bg-teal-50"
-              >
-                {ex.name}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       <form onSubmit={onSubmit} className="border-t border-slate-200/80 p-3">
-        <div className="flex items-end gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 shadow-sm focus-within:border-teal-400 focus-within:ring-2 focus-within:ring-teal-100">
+        <div className="flex items-end gap-2 rounded-full border border-slate-200 bg-white px-2 py-2 shadow-sm focus-within:border-teal-400 focus-within:ring-2 focus-within:ring-teal-100">
+          <button
+            type="button"
+            onClick={openNewBrief}
+            disabled={loading}
+            className="mb-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-teal-800 disabled:opacity-40"
+            aria-label="New plan brief"
+            title="New plan brief"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
           <textarea
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             rows={1}
-            placeholder={plan ? "Ask about team, tech, phases…" : "Describe a project or ask to create a plan…"}
+            placeholder={
+              plan
+                ? "Ask about team, tech, phases…"
+                : showTemplate
+                  ? "Or ask a question after you fill the brief…"
+                  : "Ask a question or tap + for a new brief…"
+            }
             className="max-h-28 min-h-[28px] flex-1 resize-none bg-transparent py-1.5 text-sm text-slate-800 outline-none placeholder:text-slate-400"
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
-                void send(draft);
+                void sendFollowUp(draft);
               }
             }}
           />
@@ -288,7 +273,9 @@ export default function ChatPane({ plan, loading, onGenerate, notebookTitle }: P
           </button>
         </div>
         <p className="mt-1.5 text-center text-[10px] text-slate-400">
-          {plan ? "Follow-ups use this plan · regenerate with a new project description" : "Plans use sample data until an API key is bound"}
+          {plan
+            ? "Follow-ups use this plan · tap + for a new brief"
+            : "Plans use sample data until an API key is bound"}
         </p>
       </form>
     </div>
