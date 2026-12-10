@@ -41,8 +41,8 @@ export default function TeammateProfileCard({ profile, onClose, compact }: Props
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm",
-        compact ? "p-3" : "p-4"
+        "overflow-hidden rounded-2xl border border-slate-200 bg-white",
+        compact ? "p-3 shadow-lg" : "p-4 shadow-sm"
       )}
     >
       <div className="flex items-start gap-3">

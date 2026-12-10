@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useCallback, useEffect, useState, type MouseEvent } from "react";
+import { useMemo, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import {
   ReactFlow,
   Background,
@@ -20,7 +20,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { ProjectPlan, TeamRole } from "@/types/plan";
 import { cn } from "@/lib/utils";
-import { ChevronLeft, ChevronRight, Loader2, Maximize2, Minus, Plus, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, Maximize2, Minus, Plus } from "lucide-react";
 import TeammateProfileCard, {
   type TeammateProfileView,
 } from "@/components/planner/TeammateProfileCard";
@@ -548,14 +548,35 @@ function GraphZoomToolbar({ className }: { className?: string }) {
   );
 }
 
+function NodeHoverTip({ data }: { data: PlanNodeData }) {
+  if (data.profile) {
+    return (
+      <div className="max-h-[min(52vh,420px)] overflow-y-auto">
+        <TeammateProfileCard profile={data.profile} compact />
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-lg">
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{data.kind}</p>
+      <h3 className="font-heading text-sm font-semibold text-slate-900">{data.label}</h3>
+      {data.subtitle && <p className="mt-0.5 text-xs text-slate-500">{data.subtitle}</p>}
+      {data.detail && (
+        <p className="mt-1.5 text-sm leading-relaxed text-slate-700">{data.detail}</p>
+      )}
+    </div>
+  );
+}
+
 function GraphCanvas({
   nodes,
   edges,
-  onSelect,
+  onHover,
 }: {
   nodes: Node[];
   edges: Edge[];
-  onSelect: (data: PlanNodeData | null) => void;
+  onHover: (data: PlanNodeData | null) => void;
 }) {
   const { fitView } = useReactFlow();
 
@@ -564,17 +585,35 @@ function GraphCanvas({
     return () => clearTimeout(t);
   }, [nodes, fitView]);
 
-  const onNodeClick = useCallback(
-    (_event: MouseEvent, node: Node) => {
+  const showTip = useCallback(
+    (node: Node) => {
       const data = node.data as PlanNodeData;
-      // Don't open the detail sheet for expand/collapse hub clicks that only toggle
       if (data.kind === "group") {
-        onSelect(null);
+        onHover(null);
         return;
       }
-      onSelect(data);
+      onHover(data);
     },
-    [onSelect]
+    [onHover]
+  );
+
+  const onNodeMouseEnter = useCallback(
+    (_event: MouseEvent, node: Node) => {
+      showTip(node);
+    },
+    [showTip]
+  );
+
+  const onNodeMouseLeave = useCallback(() => {
+    onHover(null);
+  }, [onHover]);
+
+  const onNodeClick = useCallback(
+    (_event: MouseEvent, node: Node) => {
+      // Touch / click fallback: same floating tip, never a layout-shifting card
+      showTip(node);
+    },
+    [showTip]
   );
 
   return (
@@ -584,8 +623,10 @@ function GraphCanvas({
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       onInit={() => fitView({ padding: 0.1, duration: 280, maxZoom: 1.05 })}
+      onNodeMouseEnter={onNodeMouseEnter}
+      onNodeMouseLeave={onNodeMouseLeave}
       onNodeClick={onNodeClick}
-      onPaneClick={() => onSelect(null)}
+      onPaneClick={() => onHover(null)}
       fitView
       minZoom={0.2}
       maxZoom={1.6}
@@ -624,7 +665,8 @@ function PlanGraphInner({ plan }: Props) {
   const [staff, setStaff] = useState<MatchPayload | null>(null);
   const [staffLoading, setStaffLoading] = useState(true);
   const [staffError, setStaffError] = useState("");
-  const [selected, setSelected] = useState<PlanNodeData | null>(null);
+  const [hovered, setHovered] = useState<PlanNodeData | null>(null);
+  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // FreeRTOS-style: start with one branch open so the map stays readable
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     "group-roles": true,
@@ -636,6 +678,25 @@ function PlanGraphInner({ plan }: Props) {
 
   const onToggle = useCallback((branchId: string) => {
     setExpanded((prev) => ({ ...prev, [branchId]: !prev[branchId] }));
+  }, []);
+
+  const onHover = useCallback((data: PlanNodeData | null) => {
+    if (hoverTimerRef.current) {
+      clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+    if (data) {
+      setHovered(data);
+      return;
+    }
+    // Brief delay so tip does not flicker while moving between nearby nodes
+    hoverTimerRef.current = setTimeout(() => setHovered(null), 120);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -690,7 +751,7 @@ function PlanGraphInner({ plan }: Props) {
         <div>
           <h2 className="font-heading text-lg font-semibold text-slate-900">Plan graph</h2>
           <p className="text-xs text-slate-400">
-            Horizontal mind map — expand branches with ›. Only Phases are sequenced.
+            Horizontal mind map — hover a node for details. Only Phases are sequenced.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -722,35 +783,16 @@ function PlanGraphInner({ plan }: Props) {
         </div>
       </div>
 
-      {selected?.profile ? (
-        <TeammateProfileCard profile={selected.profile} onClose={() => setSelected(null)} />
-      ) : selected ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                {selected.kind}
-              </p>
-              <h3 className="font-heading text-sm font-semibold text-slate-900">{selected.label}</h3>
-              {selected.subtitle && <p className="mt-0.5 text-xs text-slate-500">{selected.subtitle}</p>}
-              {selected.detail && (
-                <p className="mt-1.5 text-sm leading-relaxed text-slate-700">{selected.detail}</p>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setSelected(null)}
-              className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              aria-label="Close"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      ) : null}
-
       <div className="relative h-[min(62vh,560px)] w-full overflow-hidden rounded-2xl border border-slate-200 bg-[#f8fafb] shadow-inner lg:h-[min(68vh,640px)]">
-        <GraphCanvas nodes={nodes} edges={edges} onSelect={setSelected} />
+        <GraphCanvas nodes={nodes} edges={edges} onHover={onHover} />
+        {hovered && (
+          <div
+            className="pointer-events-none absolute bottom-28 right-3 z-20 w-[min(100%-1.5rem,320px)] shadow-xl"
+            role="tooltip"
+          >
+            <NodeHoverTip data={hovered} />
+          </div>
+        )}
       </div>
     </div>
   );
