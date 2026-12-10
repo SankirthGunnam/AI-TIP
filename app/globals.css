@@ -52,8 +52,8 @@
 }
 
 :root {
-  /* Slate + teal forge palette — avoids generic purple-on-white */
-  --background: #f4f7f8;
+  /* Soft notebook studio palette — slate canvas, teal accent */
+  --background: #eef1f4;
   --foreground: #0f1c1f;
   --card: #ffffff;
   --card-foreground: #0f1c1f;

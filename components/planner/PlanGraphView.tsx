@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useCallback, useEffect, useState } from "react";
+import { useMemo, useCallback, useEffect, useState, type MouseEvent } from "react";
 import {
   ReactFlow,
   Background,
@@ -9,17 +9,19 @@ import {
   Handle,
   Position,
   MarkerType,
+  BaseEdge,
+  getBezierPath,
   type Node,
   type Edge,
   type NodeProps,
+  type EdgeProps,
   useReactFlow,
   ReactFlowProvider,
 } from "@xyflow/react";
-import dagre from "@dagrejs/dagre";
 import "@xyflow/react/dist/style.css";
 import { ProjectPlan, TeamRole } from "@/types/plan";
 import { cn } from "@/lib/utils";
-import { Loader2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, X } from "lucide-react";
 
 interface Props {
   plan: ProjectPlan;
@@ -32,6 +34,10 @@ type PlanNodeData = {
   subtitle?: string;
   kind: PlanNodeKind;
   detail?: string;
+  branchId?: string;
+  expandable?: boolean;
+  expanded?: boolean;
+  onToggle?: (branchId: string) => void;
 };
 
 type StaffPerson = {
@@ -43,10 +49,7 @@ type StaffPerson = {
   seniority: string;
 };
 
-type StaffGap = {
-  roleTitle: string;
-  gap: number;
-};
+type StaffGap = { roleTitle: string; gap: number };
 
 type MatchPayload = {
   people: StaffPerson[];
@@ -60,37 +63,93 @@ type MatchPayload = {
   };
 };
 
-const NODE_W = 178;
-const NODE_H = 58;
-const PROJECT_W = 220;
-const PROJECT_H = 72;
+const PROJECT_W = 230;
+const PROJECT_H = 70;
+const GROUP_W = 150;
+const GROUP_H = 52;
+const LEAF_W = 188;
+const LEAF_H = 48;
+const BRANCH_GAP_Y = 26;
+const LEAF_GAP_Y = 12;
+const PHASE_GAP_X = 36;
+const PROJECT_X = 40;
+const GROUP_X = 340;
+const LEAF_X = 560;
+
+type LeafItem = {
+  id: string;
+  label: string;
+  subtitle?: string;
+  kind: PlanNodeKind;
+  detail?: string;
+};
+
+type BranchDef = {
+  id: string;
+  label: string;
+  color: string;
+  sequential: boolean;
+  items: LeafItem[];
+  subtitle: string;
+};
+
+function MindEdge({
+  id,
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+  sourcePosition,
+  targetPosition,
+  style,
+  markerEnd,
+}: EdgeProps) {
+  const [edgePath] = getBezierPath({
+    sourceX,
+    sourceY,
+    targetX,
+    targetY,
+    sourcePosition,
+    targetPosition,
+    curvature: 0.35,
+  });
+  return <BaseEdge id={id} path={edgePath} style={style} markerEnd={markerEnd} />;
+}
+
+const edgeTypes = { mind: MindEdge };
 
 function PlanNode({ data, selected }: NodeProps) {
   const d = data as PlanNodeData;
   const styles: Record<PlanNodeKind, string> = {
-    project: "border-teal-700 bg-teal-700 text-white shadow-md shadow-teal-900/15",
-    group: "border-slate-300 bg-white text-slate-800 font-heading",
-    role: "border-teal-200 bg-teal-50 text-teal-950",
-    tech: "border-cyan-200 bg-cyan-50 text-cyan-950",
-    phase: "border-pink-200 bg-pink-50 text-pink-950",
-    skill: "border-emerald-200 bg-emerald-50 text-emerald-950",
-    staff: "border-amber-200 bg-amber-50 text-amber-950",
-    gap: "border-rose-200 bg-rose-50 text-rose-950 border-dashed",
+    project: "rounded-2xl border-teal-800 bg-teal-700 text-white shadow-md",
+    group: "rounded-2xl border-slate-200 bg-white text-slate-800 shadow-sm font-heading",
+    role: "rounded-full border-teal-200 bg-teal-50 text-teal-950",
+    tech: "rounded-full border-sky-200 bg-sky-50 text-sky-950",
+    phase: "rounded-full border-pink-200 bg-pink-50 text-pink-950",
+    skill: "rounded-full border-emerald-200 bg-emerald-50 text-emerald-950",
+    staff: "rounded-full border-amber-200 bg-amber-50 text-amber-950",
+    gap: "rounded-full border-rose-200 bg-rose-50 text-rose-950 border-dashed",
   };
 
   const isProject = d.kind === "project";
+  const isGroup = d.kind === "group";
+
+  const onChevron = (e: MouseEvent) => {
+    e.stopPropagation();
+    if (d.branchId && d.onToggle) d.onToggle(d.branchId);
+  };
 
   return (
     <div
       className={cn(
-        "flex cursor-pointer flex-col justify-center rounded-xl border px-3 py-2 text-left shadow-sm transition-shadow hover:shadow-md",
-        isProject ? "h-[72px] w-[220px]" : "h-[58px] w-[178px]",
+        "relative flex cursor-pointer flex-col justify-center border px-3 py-2 text-left transition-shadow hover:shadow-md",
+        isProject ? "h-[70px] w-[230px]" : isGroup ? "h-[52px] w-[150px]" : "h-[48px] w-[188px]",
         styles[d.kind],
         selected && "ring-2 ring-teal-600 ring-offset-2"
       )}
     >
-      <Handle type="target" position={Position.Left} className="!bg-slate-400 !h-2 !w-2 !border-0" />
-      <div className={cn("truncate text-[12px] font-semibold leading-tight", isProject && "text-sm")}>
+      <Handle type="target" position={Position.Left} className="!border-0 !bg-transparent !w-1 !h-1" />
+      <div className={cn("truncate text-[12px] font-semibold leading-tight", isProject && "text-[13px]")}>
         {d.label}
       </div>
       {d.subtitle && (
@@ -103,35 +162,33 @@ function PlanNode({ data, selected }: NodeProps) {
           {d.subtitle}
         </div>
       )}
-      <Handle type="source" position={Position.Right} className="!bg-slate-400 !h-2 !w-2 !border-0" />
+      <Handle type="source" position={Position.Right} className="!border-0 !bg-transparent !w-1 !h-1" />
+
+      {d.expandable && (
+        <button
+          type="button"
+          onClick={onChevron}
+          className={cn(
+            "absolute top-1/2 z-10 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 shadow-sm hover:bg-slate-50",
+            d.expanded ? "-right-3" : "-right-3"
+          )}
+          aria-label={d.expanded ? "Collapse branch" : "Expand branch"}
+        >
+          {d.expanded ? <ChevronLeft className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+        </button>
+      )}
     </div>
   );
 }
 
 const nodeTypes = { planNode: PlanNode };
 
-type LaneItem = {
-  id: string;
-  label: string;
-  subtitle?: string;
-  kind: PlanNodeKind;
-  detail?: string;
-};
-
-type Branch = {
-  id: string;
-  label: string;
-  color: string;
-  sequential: boolean;
-  items: LaneItem[];
-};
-
-function buildStaffItems(staff: MatchPayload | null, loading: boolean, error: string): LaneItem[] {
+function buildStaffItems(staff: MatchPayload | null, loading: boolean, error: string): LeafItem[] {
   if (loading) {
-    return [{ id: "staff-loading", label: "Matching roster…", subtitle: "Sample org employees", kind: "staff" }];
+    return [{ id: "staff-loading", label: "Matching roster…", subtitle: "Sample org", kind: "staff" }];
   }
   if (error) {
-    return [{ id: "staff-error", label: "Staff match failed", subtitle: error.slice(0, 48), kind: "gap" }];
+    return [{ id: "staff-error", label: "Staff match failed", subtitle: error.slice(0, 40), kind: "gap" }];
   }
   if (!staff) {
     return [{ id: "staff-empty", label: "No staff yet", subtitle: "Waiting for match", kind: "gap" }];
@@ -144,12 +201,8 @@ function buildStaffItems(staff: MatchPayload | null, loading: boolean, error: st
     byRole.set(p.roleTitle, list);
   }
   const prioritized: StaffPerson[] = [];
-  for (const list of byRole.values()) {
-    if (list[0]) prioritized.push(list[0]);
-  }
-  for (const list of byRole.values()) {
-    for (const p of list.slice(1)) prioritized.push(p);
-  }
+  for (const list of byRole.values()) if (list[0]) prioritized.push(list[0]);
+  for (const list of byRole.values()) for (const p of list.slice(1)) prioritized.push(p);
 
   const people = prioritized.slice(0, 8).map((p) => ({
     id: `staff-${p.employeeId}`,
@@ -159,8 +212,7 @@ function buildStaffItems(staff: MatchPayload | null, loading: boolean, error: st
     detail: `${p.seniority} · ${p.availabilityPct}% available · matched to ${p.roleTitle}`,
   }));
 
-  const remainingSlots = Math.max(0, 8 - people.length);
-  const gaps = staff.gaps.slice(0, remainingSlots).map((g) => ({
+  const gaps = staff.gaps.slice(0, Math.max(0, 8 - people.length)).map((g) => ({
     id: `gap-${g.roleTitle}`,
     label: `Open: ${g.roleTitle}`,
     subtitle: `Hiring gap · need ${g.gap}`,
@@ -169,61 +221,17 @@ function buildStaffItems(staff: MatchPayload | null, loading: boolean, error: st
   }));
 
   const items = [...people, ...gaps];
-  if (items.length === 0) {
-    return [{ id: "staff-none", label: "No matches", subtitle: "Widen skills or hire", kind: "gap" }];
-  }
-  return items;
+  return items.length
+    ? items
+    : [{ id: "staff-none", label: "No matches", subtitle: "Widen skills or hire", kind: "gap" }];
 }
 
-function layoutTree(nodes: Node[], edges: Edge[]): Node[] {
-  const g = new dagre.graphlib.Graph().setDefaultEdgeLabel(() => ({}));
-  g.setGraph({
-    rankdir: "LR",
-    nodesep: 36,
-    ranksep: 90,
-    marginx: 32,
-    marginy: 32,
-  });
-
-  nodes.forEach((node) => {
-    const isProject = node.id === "project";
-    g.setNode(node.id, {
-      width: isProject ? PROJECT_W : NODE_W,
-      height: isProject ? PROJECT_H : NODE_H,
-    });
-  });
-  edges.forEach((edge) => g.setEdge(edge.source, edge.target));
-  dagre.layout(g);
-
-  // Dagre LR often stacks sibling branches bottom→top; flip Y so Roles stays on top.
-  const laid = nodes.map((node) => {
-    const pos = g.node(node.id);
-    const isProject = node.id === "project";
-    const w = isProject ? PROJECT_W : NODE_W;
-    const h = isProject ? PROJECT_H : NODE_H;
-    return {
-      ...node,
-      position: { x: pos.x - w / 2, y: -(pos.y - h / 2) },
-      sourcePosition: Position.Right,
-      targetPosition: Position.Left,
-    };
-  });
-  const minY = Math.min(...laid.map((n) => n.position.y));
-  return laid.map((node) => ({
-    ...node,
-    position: { x: node.position.x, y: node.position.y - minY + 24 },
-  }));
-}
-
-function buildGraph(
+function buildBranches(
   plan: ProjectPlan,
   staff: MatchPayload | null,
   staffLoading: boolean,
   staffError: string
-): { nodes: Node[]; edges: Edge[] } {
-  const rawNodes: Node[] = [];
-  const edges: Edge[] = [];
-
+): BranchDef[] {
   const staffItems = buildStaffItems(staff, staffLoading, staffError);
   const shownPeople = staffItems.filter((i) => i.kind === "staff").length;
   const staffSubtitle = staff
@@ -234,12 +242,13 @@ function buildGraph(
       ? "Loading…"
       : `${staffItems.length} items`;
 
-  const branches: Branch[] = [
+  return [
     {
       id: "group-roles",
       label: "Team Roles",
       color: "#0f766e",
       sequential: false,
+      subtitle: `${Math.min(8, plan.teamRoles.length)} items`,
       items: plan.teamRoles.slice(0, 8).map((role) => ({
         id: `role-${role.id}`,
         label: role.title,
@@ -253,13 +262,15 @@ function buildGraph(
       label: "Staff",
       color: "#d97706",
       sequential: false,
+      subtitle: staffSubtitle,
       items: staffItems,
     },
     {
       id: "group-tech",
       label: "Tech Stack",
-      color: "#0891b2",
+      color: "#0284c7",
       sequential: false,
+      subtitle: `${Math.min(8, plan.techStack.length)} items`,
       items: plan.techStack.slice(0, 8).map((tech) => ({
         id: `tech-${tech.id}`,
         label: tech.name,
@@ -273,6 +284,7 @@ function buildGraph(
       label: "Phases",
       color: "#db2777",
       sequential: true,
+      subtitle: `${plan.phases.length} items`,
       items: plan.phases.map((phase, i) => ({
         id: `phase-${phase.id}`,
         label: phase.name,
@@ -286,6 +298,7 @@ function buildGraph(
       label: "Skills",
       color: "#059669",
       sequential: false,
+      subtitle: `${Math.min(8, plan.skills.length)} items`,
       items: plan.skills.slice(0, 8).map((skill) => ({
         id: `skill-${skill.id}`,
         label: skill.skill,
@@ -295,95 +308,151 @@ function buildGraph(
       })),
     },
   ];
+}
 
-  const projectId = "project";
-  rawNodes.push({
-    id: projectId,
+function branchBlockHeight(branch: BranchDef, expanded: boolean): number {
+  if (!expanded) return GROUP_H;
+  if (branch.sequential) return Math.max(GROUP_H, LEAF_H);
+  const n = Math.max(1, branch.items.length);
+  return n * LEAF_H + (n - 1) * LEAF_GAP_Y;
+}
+
+function buildMindMap(
+  plan: ProjectPlan,
+  branches: BranchDef[],
+  expanded: Record<string, boolean>,
+  onToggle: (branchId: string) => void
+): { nodes: Node[]; edges: Edge[] } {
+  const nodes: Node[] = [];
+  const edges: Edge[] = [];
+
+  const heights = branches.map((b) => branchBlockHeight(b, !!expanded[b.id]));
+  const totalH =
+    heights.reduce((s, h) => s + h, 0) + BRANCH_GAP_Y * Math.max(0, branches.length - 1);
+  const projectY = Math.max(0, (totalH - PROJECT_H) / 2);
+
+  nodes.push({
+    id: "project",
     type: "planNode",
-    position: { x: 0, y: 0 },
+    position: { x: PROJECT_X, y: projectY },
     data: {
       label: plan.projectName,
       subtitle: `${plan.totalTeamSize} people · ${plan.phases.length} phases · ${plan.riskLevel} risk`,
       kind: "project",
       detail: plan.summary,
     },
+    sourcePosition: Position.Right,
+    targetPosition: Position.Left,
   });
 
-  // Horizontal tree: Project → branch hubs → leaf peers (phases chain left→right)
-  branches.forEach((branch) => {
-    const subtitle = branch.id === "group-staff" ? staffSubtitle : `${branch.items.length} items`;
-    rawNodes.push({
+  let cursorY = 0;
+  branches.forEach((branch, bi) => {
+    const open = !!expanded[branch.id];
+    const blockH = heights[bi];
+    const groupY = cursorY + (blockH - GROUP_H) / 2;
+
+    nodes.push({
       id: branch.id,
       type: "planNode",
-      position: { x: 0, y: 0 },
+      position: { x: GROUP_X, y: groupY },
       data: {
         label: branch.label,
-        subtitle,
+        subtitle: branch.subtitle,
         kind: "group",
-        detail: `${branch.label} branch for ${plan.projectName}`,
+        detail: `${branch.label} for ${plan.projectName}`,
+        branchId: branch.id,
+        expandable: true,
+        expanded: open,
+        onToggle,
       },
+      sourcePosition: Position.Right,
+      targetPosition: Position.Left,
     });
 
     edges.push({
-      id: `e-${projectId}-${branch.id}`,
-      source: projectId,
+      id: `e-project-${branch.id}`,
+      source: "project",
       target: branch.id,
-      type: "smoothstep",
-      animated: true,
-      style: { stroke: branch.color, strokeWidth: 1.8 },
-      markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: branch.color },
+      type: "mind",
+      animated: false,
+      style: { stroke: branch.color, strokeWidth: 1.6, strokeDasharray: "5 4" },
     });
 
-    branch.items.forEach((item, index) => {
-      rawNodes.push({
-        id: item.id,
-        type: "planNode",
-        position: { x: 0, y: 0 },
-        data: {
-          label: item.label,
-          subtitle: item.subtitle,
-          kind: item.kind,
-          detail: item.detail,
-        },
-      });
-
+    if (open) {
       if (branch.sequential) {
-        if (index === 0) {
+        branch.items.forEach((item, index) => {
+          const x = LEAF_X + index * (LEAF_W + PHASE_GAP_X);
+          const y = cursorY + (blockH - LEAF_H) / 2;
+          nodes.push({
+            id: item.id,
+            type: "planNode",
+            position: { x, y },
+            data: {
+              label: item.label,
+              subtitle: item.subtitle,
+              kind: item.kind,
+              detail: item.detail,
+            },
+            sourcePosition: Position.Right,
+            targetPosition: Position.Left,
+          });
+          if (index === 0) {
+            edges.push({
+              id: `e-${branch.id}-${item.id}`,
+              source: branch.id,
+              target: item.id,
+              type: "mind",
+              style: { stroke: branch.color, strokeWidth: 1.5 },
+              markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: branch.color },
+            });
+          } else {
+            const prev = branch.items[index - 1];
+            edges.push({
+              id: `e-seq-${prev.id}-${item.id}`,
+              source: prev.id,
+              target: item.id,
+              type: "mind",
+              animated: true,
+              label: "next",
+              style: { stroke: "#fb7185", strokeWidth: 1.5 },
+              markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: "#fb7185" },
+            });
+          }
+        });
+      } else {
+        const stackH =
+          branch.items.length * LEAF_H + Math.max(0, branch.items.length - 1) * LEAF_GAP_Y;
+        const startY = cursorY + (blockH - stackH) / 2;
+        branch.items.forEach((item, index) => {
+          const y = startY + index * (LEAF_H + LEAF_GAP_Y);
+          nodes.push({
+            id: item.id,
+            type: "planNode",
+            position: { x: LEAF_X, y },
+            data: {
+              label: item.label,
+              subtitle: item.subtitle,
+              kind: item.kind,
+              detail: item.detail,
+            },
+            sourcePosition: Position.Right,
+            targetPosition: Position.Left,
+          });
           edges.push({
             id: `e-${branch.id}-${item.id}`,
             source: branch.id,
             target: item.id,
-            type: "smoothstep",
-            style: { stroke: branch.color, strokeWidth: 1.5 },
-            markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: branch.color },
+            type: "mind",
+            style: { stroke: "#94a3b8", strokeWidth: 1.2 },
           });
-        } else {
-          const prev = branch.items[index - 1];
-          edges.push({
-            id: `e-seq-${prev.id}-${item.id}`,
-            source: prev.id,
-            target: item.id,
-            type: "smoothstep",
-            animated: true,
-            label: "next",
-            style: { stroke: "#fb7185", strokeWidth: 1.5 },
-            markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: "#fb7185" },
-          });
-        }
-      } else {
-        // Sibling leaves on the same branch — not a dependency stack
-        edges.push({
-          id: `e-${branch.id}-${item.id}`,
-          source: branch.id,
-          target: item.id,
-          type: "smoothstep",
-          style: { stroke: "#94a3b8", strokeWidth: 1.15 },
         });
       }
-    });
+    }
+
+    cursorY += blockH + BRANCH_GAP_Y;
   });
 
-  return { nodes: layoutTree(rawNodes, edges), edges };
+  return { nodes, edges };
 }
 
 async function fetchStaffMatch(roles: TeamRole[]): Promise<MatchPayload> {
@@ -404,7 +473,6 @@ async function fetchStaffMatch(roles: TeamRole[]): Promise<MatchPayload> {
 
   const people: StaffPerson[] = [];
   const gaps: StaffGap[] = [];
-
   for (const m of json.matches ?? []) {
     for (const person of m.matched ?? []) {
       people.push({
@@ -416,9 +484,7 @@ async function fetchStaffMatch(roles: TeamRole[]): Promise<MatchPayload> {
         seniority: person.seniority,
       });
     }
-    if (m.gap > 0) {
-      gaps.push({ roleTitle: m.roleTitle, gap: m.gap });
-    }
+    if (m.gap > 0) gaps.push({ roleTitle: m.roleTitle, gap: m.gap });
   }
 
   return {
@@ -448,21 +514,19 @@ function GraphCanvas({
   const { fitView, setCenter, getNode } = useReactFlow();
 
   useEffect(() => {
-    const t = setTimeout(() => fitView({ padding: 0.12, duration: 280 }), 60);
+    const t = setTimeout(() => fitView({ padding: 0.14, duration: 280 }), 50);
     return () => clearTimeout(t);
   }, [nodes, fitView]);
 
   const onNodeClick = useCallback(
-    (_event: React.MouseEvent, node: Node) => {
+    (_event: MouseEvent, node: Node) => {
       const data = node.data as PlanNodeData;
       onSelect(data);
       const n = getNode(node.id);
       if (n) {
-        const w = node.id === "project" ? PROJECT_W : NODE_W;
-        const h = node.id === "project" ? PROJECT_H : NODE_H;
-        setCenter(n.position.x + w / 2, n.position.y + h / 2, {
-          zoom: 1.05,
-          duration: 320,
+        setCenter(n.position.x + LEAF_W / 2, n.position.y + LEAF_H / 2, {
+          zoom: 1.02,
+          duration: 280,
         });
       }
     },
@@ -475,7 +539,8 @@ function GraphCanvas({
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
-        onInit={() => fitView({ padding: 0.12, duration: 280 })}
+        edgeTypes={edgeTypes}
+        onInit={() => fitView({ padding: 0.14, duration: 280 })}
         onNodeClick={onNodeClick}
         onPaneClick={() => onSelect(null)}
         fitView
@@ -488,9 +553,9 @@ function GraphCanvas({
         zoomOnScroll
         zoomOnPinch
         proOptions={{ hideAttribution: true }}
-        defaultEdgeOptions={{ type: "smoothstep" }}
+        defaultEdgeOptions={{ type: "mind" }}
       >
-        <Background gap={22} size={1} color="#dbe3e8" />
+        <Background gap={22} size={1} color="#e2e8f0" />
         <Controls showInteractive className="!bg-white !border-slate-200 !shadow-sm" />
         <MiniMap
           className="!bg-white !border-slate-200"
@@ -502,7 +567,7 @@ function GraphCanvas({
             if (kind === "role") return "#5eead4";
             if (kind === "staff") return "#fbbf24";
             if (kind === "gap") return "#fda4af";
-            if (kind === "tech") return "#67e8f9";
+            if (kind === "tech") return "#7dd3fc";
             if (kind === "phase") return "#f9a8d4";
             if (kind === "skill") return "#6ee7b7";
             if (kind === "group") return "#e2e8f0";
@@ -521,7 +586,9 @@ function GraphCanvas({
               <h3 className="font-heading text-base font-semibold text-slate-900">{selected.label}</h3>
               {selected.subtitle && <p className="mt-0.5 text-xs text-slate-500">{selected.subtitle}</p>}
               {selected.detail && <p className="mt-2 text-sm leading-relaxed text-slate-700">{selected.detail}</p>}
-              <p className="mt-2 text-[11px] text-slate-400">Drag · scroll-zoom · pan · click for details</p>
+              <p className="mt-2 text-[11px] text-slate-400">
+                Use › / ‹ on branches to expand or collapse · drag · zoom
+              </p>
             </div>
             <button
               type="button"
@@ -543,6 +610,18 @@ function PlanGraphInner({ plan }: Props) {
   const [staffLoading, setStaffLoading] = useState(true);
   const [staffError, setStaffError] = useState("");
   const [selected, setSelected] = useState<PlanNodeData | null>(null);
+  // FreeRTOS-style: start with one branch open so the map stays readable
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({
+    "group-roles": true,
+    "group-staff": false,
+    "group-tech": false,
+    "group-phases": true,
+    "group-skills": false,
+  });
+
+  const onToggle = useCallback((branchId: string) => {
+    setExpanded((prev) => ({ ...prev, [branchId]: !prev[branchId] }));
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -563,10 +642,32 @@ function PlanGraphInner({ plan }: Props) {
     };
   }, [plan.teamRoles]);
 
-  const { nodes, edges } = useMemo(
-    () => buildGraph(plan, staff, staffLoading, staffError),
+  const branches = useMemo(
+    () => buildBranches(plan, staff, staffLoading, staffError),
     [plan, staff, staffLoading, staffError]
   );
+
+  const { nodes, edges } = useMemo(
+    () => buildMindMap(plan, branches, expanded, onToggle),
+    [plan, branches, expanded, onToggle]
+  );
+
+  const expandAll = () =>
+    setExpanded({
+      "group-roles": true,
+      "group-staff": true,
+      "group-tech": true,
+      "group-phases": true,
+      "group-skills": true,
+    });
+  const collapseAll = () =>
+    setExpanded({
+      "group-roles": false,
+      "group-staff": false,
+      "group-tech": false,
+      "group-phases": false,
+      "group-skills": false,
+    });
 
   return (
     <div className="space-y-3">
@@ -574,18 +675,34 @@ function PlanGraphInner({ plan }: Props) {
         <div>
           <h2 className="font-heading text-lg font-semibold text-slate-900">Plan graph</h2>
           <p className="text-xs text-slate-400">
-            Horizontal tree: project → branches → leaves. Only Phases are sequenced.
+            Horizontal mind map — expand branches with ›. Only Phases are sequenced.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-[10px] font-medium uppercase tracking-wide text-slate-500">
-          <span className="rounded-md bg-teal-50 px-2 py-1 text-teal-800">Roles</span>
-          <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-1 text-amber-800">
-            Staff
-            {staffLoading && <Loader2 className="h-3 w-3 animate-spin" />}
-          </span>
-          <span className="rounded-md bg-cyan-50 px-2 py-1 text-cyan-800">Tech</span>
-          <span className="rounded-md bg-pink-50 px-2 py-1 text-pink-800">Phases</span>
-          <span className="rounded-md bg-emerald-50 px-2 py-1 text-emerald-800">Skills</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={expandAll}
+            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+          >
+            Expand all
+          </button>
+          <button
+            type="button"
+            onClick={collapseAll}
+            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+          >
+            Collapse all
+          </button>
+          <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-slate-500">
+            <span className="rounded-md bg-teal-50 px-2 py-1 text-teal-800">Roles</span>
+            <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-1 text-amber-800">
+              Staff
+              {staffLoading && <Loader2 className="h-3 w-3 animate-spin" />}
+            </span>
+            <span className="rounded-md bg-sky-50 px-2 py-1 text-sky-800">Tech</span>
+            <span className="rounded-md bg-pink-50 px-2 py-1 text-pink-800">Phases</span>
+            <span className="rounded-md bg-emerald-50 px-2 py-1 text-emerald-800">Skills</span>
+          </div>
         </div>
       </div>
 
