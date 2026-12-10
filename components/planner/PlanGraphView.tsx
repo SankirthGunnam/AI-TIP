@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useCallback } from "react";
+import { useMemo, useCallback, useEffect, useState } from "react";
 import {
   ReactFlow,
   Background,
@@ -14,36 +14,67 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { ProjectPlan } from "@/types/plan";
+import { ProjectPlan, TeamRole } from "@/types/plan";
 import { cn } from "@/lib/utils";
+import { Loader2 } from "lucide-react";
 
 interface Props {
   plan: ProjectPlan;
 }
 
+type PlanNodeKind = "project" | "group" | "role" | "tech" | "phase" | "skill" | "staff" | "gap";
+
 type PlanNodeData = {
   label: string;
   subtitle?: string;
-  kind: "project" | "group" | "role" | "tech" | "phase" | "skill";
+  kind: PlanNodeKind;
 };
 
-const NODE_W = 188;
-const NODE_H = 56;
-const COL_GAP = 48;
-const ROW_GAP = 18;
-const PROJECT_Y = 16;
-const GROUP_Y = 120;
-const ITEM_START_Y = 208;
+type StaffPerson = {
+  employeeId: string;
+  name: string;
+  roleTitle: string;
+  matchScore: number;
+  availabilityPct: number;
+  seniority: string;
+};
+
+type StaffGap = {
+  roleTitle: string;
+  gap: number;
+};
+
+type MatchPayload = {
+  people: StaffPerson[];
+  gaps: StaffGap[];
+  summary: {
+    totalMatched: number;
+    hiringGap: number;
+    filled: number;
+    partial: number;
+    unfilled: number;
+  };
+};
+
+const NODE_W = 176;
+const NODE_H = 52;
+const COL_GAP = 40;
+const ROW_GAP = 16;
+const PROJECT_Y = 12;
+const GROUP_Y = 112;
+const ITEM_START_Y = 196;
 
 function PlanNode({ data }: NodeProps) {
   const d = data as PlanNodeData;
-  const styles: Record<PlanNodeData["kind"], string> = {
+  const styles: Record<PlanNodeKind, string> = {
     project: "border-teal-700 bg-teal-700 text-white shadow-md shadow-teal-900/15",
     group: "border-slate-300 bg-white text-slate-800 font-heading",
     role: "border-teal-200 bg-teal-50 text-teal-950",
     tech: "border-cyan-200 bg-cyan-50 text-cyan-950",
     phase: "border-pink-200 bg-pink-50 text-pink-950",
     skill: "border-emerald-200 bg-emerald-50 text-emerald-950",
+    staff: "border-amber-200 bg-amber-50 text-amber-950",
+    gap: "border-rose-200 bg-rose-50 text-rose-950 border-dashed",
   };
 
   const isProject = d.kind === "project";
@@ -52,14 +83,14 @@ function PlanNode({ data }: NodeProps) {
     <div
       className={cn(
         "flex flex-col justify-center rounded-xl border px-3 py-2 text-left shadow-sm",
-        isProject ? "h-[68px] w-[260px]" : "h-[56px] w-[188px]",
+        isProject ? "h-[64px] w-[240px]" : "h-[52px] w-[176px]",
         styles[d.kind]
       )}
     >
       {!isProject && (
         <Handle type="target" position={Position.Top} className="!bg-slate-400 !w-2 !h-2 !border-0" />
       )}
-      <div className={cn("truncate text-[13px] font-semibold leading-tight", isProject && "text-sm")}>
+      <div className={cn("truncate text-[12px] font-semibold leading-tight", isProject && "text-sm")}>
         {d.label}
       </div>
       {d.subtitle && (
@@ -79,11 +110,88 @@ function PlanNode({ data }: NodeProps) {
 
 const nodeTypes = { planNode: PlanNode };
 
-function buildGraph(plan: ProjectPlan): { nodes: Node[]; edges: Edge[] } {
+type LaneItem = {
+  id: string;
+  label: string;
+  subtitle?: string;
+  kind: PlanNodeKind;
+};
+
+type Lane = {
+  id: string;
+  label: string;
+  color: string;
+  items: LaneItem[];
+};
+
+function buildStaffItems(staff: MatchPayload | null, loading: boolean, error: string): LaneItem[] {
+  if (loading) {
+    return [{ id: "staff-loading", label: "Matching roster…", subtitle: "Sample org employees", kind: "staff" }];
+  }
+  if (error) {
+    return [{ id: "staff-error", label: "Staff match failed", subtitle: error.slice(0, 48), kind: "gap" }];
+  }
+  if (!staff) {
+    return [{ id: "staff-empty", label: "No staff yet", subtitle: "Run match from Roles", kind: "gap" }];
+  }
+
+  // Prefer showing one person per role first so every role is represented
+  const byRole = new Map<string, StaffPerson[]>();
+  for (const p of staff.people) {
+    const list = byRole.get(p.roleTitle) ?? [];
+    list.push(p);
+    byRole.set(p.roleTitle, list);
+  }
+  const prioritized: StaffPerson[] = [];
+  for (const list of byRole.values()) {
+    if (list[0]) prioritized.push(list[0]);
+  }
+  for (const list of byRole.values()) {
+    for (const p of list.slice(1)) prioritized.push(p);
+  }
+
+  const people = prioritized.slice(0, 10).map((p) => ({
+    id: `staff-${p.employeeId}`,
+    label: p.name,
+    subtitle: `${p.roleTitle} · ${p.matchScore}% match`,
+    kind: "staff" as const,
+  }));
+
+  const remainingSlots = Math.max(0, 10 - people.length);
+  const gaps = staff.gaps.slice(0, remainingSlots).map((g) => ({
+    id: `gap-${g.roleTitle}`,
+    label: `Open: ${g.roleTitle}`,
+    subtitle: `Hiring gap · need ${g.gap}`,
+    kind: "gap" as const,
+  }));
+
+  const items = [...people, ...gaps];
+  if (items.length === 0) {
+    return [{ id: "staff-none", label: "No matches", subtitle: "Widen skills or hire", kind: "gap" }];
+  }
+  return items;
+}
+
+function buildGraph(
+  plan: ProjectPlan,
+  staff: MatchPayload | null,
+  staffLoading: boolean,
+  staffError: string
+): { nodes: Node[]; edges: Edge[] } {
   const nodes: Node[] = [];
   const edges: Edge[] = [];
 
-  const lanes = [
+  const staffItems = buildStaffItems(staff, staffLoading, staffError);
+  const shownPeople = staffItems.filter((i) => i.kind === "staff").length;
+  const staffSubtitle = staff
+    ? shownPeople < staff.summary.totalMatched
+      ? `${shownPeople}/${staff.summary.totalMatched} shown · ${staff.summary.hiringGap} gap`
+      : `${staff.summary.totalMatched} matched · ${staff.summary.hiringGap} gap`
+    : staffLoading
+      ? "Loading…"
+      : `${staffItems.length} items`;
+
+  const lanes: Lane[] = [
     {
       id: "group-roles",
       label: "Team Roles",
@@ -92,8 +200,14 @@ function buildGraph(plan: ProjectPlan): { nodes: Node[]; edges: Edge[] } {
         id: `role-${role.id}`,
         label: role.title,
         subtitle: `${role.count}× · ${role.level}${role.critical ? " · critical" : ""}`,
-        kind: "role" as const,
+        kind: "role",
       })),
+    },
+    {
+      id: "group-staff",
+      label: "Staff",
+      color: "#d97706",
+      items: staffItems,
     },
     {
       id: "group-tech",
@@ -103,7 +217,7 @@ function buildGraph(plan: ProjectPlan): { nodes: Node[]; edges: Edge[] } {
         id: `tech-${tech.id}`,
         label: tech.name,
         subtitle: `${tech.category} · ${tech.priority}`,
-        kind: "tech" as const,
+        kind: "tech",
       })),
     },
     {
@@ -114,7 +228,7 @@ function buildGraph(plan: ProjectPlan): { nodes: Node[]; edges: Edge[] } {
         id: `phase-${phase.id}`,
         label: phase.name,
         subtitle: `${phase.durationWeeks}w · step ${i + 1}`,
-        kind: "phase" as const,
+        kind: "phase",
       })),
     },
     {
@@ -125,14 +239,14 @@ function buildGraph(plan: ProjectPlan): { nodes: Node[]; edges: Edge[] } {
         id: `skill-${skill.id}`,
         label: skill.skill,
         subtitle: `${skill.category} · ${skill.level}`,
-        kind: "skill" as const,
+        kind: "skill",
       })),
     },
   ];
 
   const colCount = lanes.length;
   const totalWidth = colCount * NODE_W + (colCount - 1) * COL_GAP;
-  const projectW = 260;
+  const projectW = 240;
   const projectX = (totalWidth - projectW) / 2;
   const projectId = "project";
 
@@ -151,6 +265,7 @@ function buildGraph(plan: ProjectPlan): { nodes: Node[]; edges: Edge[] } {
 
   lanes.forEach((lane, col) => {
     const x = col * (NODE_W + COL_GAP);
+    const groupSubtitle = lane.id === "group-staff" ? staffSubtitle : `${lane.items.length} items`;
 
     nodes.push({
       id: lane.id,
@@ -158,7 +273,7 @@ function buildGraph(plan: ProjectPlan): { nodes: Node[]; edges: Edge[] } {
       position: { x, y: GROUP_Y },
       data: {
         label: lane.label,
-        subtitle: `${lane.items.length} items`,
+        subtitle: groupSubtitle,
         kind: "group",
       },
       sourcePosition: Position.Bottom,
@@ -190,47 +305,39 @@ function buildGraph(plan: ProjectPlan): { nodes: Node[]; edges: Edge[] } {
         targetPosition: Position.Top,
       });
 
-      if (lane.id === "group-phases") {
-        // Timeline chain in one column — no fan-out
-        if (index === 0) {
-          edges.push({
-            id: `e-${lane.id}-${item.id}`,
-            source: lane.id,
-            target: item.id,
-            type: "smoothstep",
-            style: { stroke: lane.color, strokeWidth: 1.5 },
-            markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: lane.color },
-          });
-        } else {
-          const prev = lane.items[index - 1];
-          edges.push({
-            id: `e-seq-${prev.id}-${item.id}`,
-            source: prev.id,
-            target: item.id,
-            type: "smoothstep",
-            animated: true,
-            style: { stroke: "#fb7185", strokeWidth: 1.5 },
-            markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: "#fb7185" },
-          });
-        }
-      } else if (index === 0) {
-        // Single stem into the column, then vertical chain — keeps edges parallel
+      if (index === 0) {
         edges.push({
           id: `e-${lane.id}-${item.id}`,
           source: lane.id,
           target: item.id,
           type: "smoothstep",
-          style: { stroke: "#94a3b8", strokeWidth: 1.25 },
-          markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: "#94a3b8" },
+          style: {
+            stroke: lane.id === "group-phases" ? lane.color : "#94a3b8",
+            strokeWidth: 1.25,
+          },
+          markerEnd: {
+            type: MarkerType.ArrowClosed,
+            width: 14,
+            height: 14,
+            color: lane.id === "group-phases" ? lane.color : "#94a3b8",
+          },
         });
       } else {
         const prev = lane.items[index - 1];
+        const isPhaseChain = lane.id === "group-phases";
         edges.push({
           id: `e-${prev.id}-${item.id}`,
           source: prev.id,
           target: item.id,
           type: "smoothstep",
-          style: { stroke: "#cbd5e1", strokeWidth: 1.1 },
+          animated: isPhaseChain,
+          style: {
+            stroke: isPhaseChain ? "#fb7185" : "#cbd5e1",
+            strokeWidth: isPhaseChain ? 1.5 : 1.1,
+          },
+          markerEnd: isPhaseChain
+            ? { type: MarkerType.ArrowClosed, width: 14, height: 14, color: "#fb7185" }
+            : undefined,
         });
       }
     });
@@ -239,12 +346,92 @@ function buildGraph(plan: ProjectPlan): { nodes: Node[]; edges: Edge[] } {
   return { nodes, edges };
 }
 
+async function fetchStaffMatch(roles: TeamRole[]): Promise<MatchPayload> {
+  const res = await fetch("/api/match-staff", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      roles: roles.map((r) => ({
+        title: r.title,
+        count: r.count,
+        level: r.level,
+        skills: r.skills,
+      })),
+    }),
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.error || "Match failed");
+
+  const people: StaffPerson[] = [];
+  const gaps: StaffGap[] = [];
+
+  for (const m of json.matches ?? []) {
+    for (const person of m.matched ?? []) {
+      people.push({
+        employeeId: person.employeeId,
+        name: person.name,
+        roleTitle: m.roleTitle,
+        matchScore: person.matchScore,
+        availabilityPct: person.availabilityPct,
+        seniority: person.seniority,
+      });
+    }
+    if (m.gap > 0) {
+      gaps.push({ roleTitle: m.roleTitle, gap: m.gap });
+    }
+  }
+
+  return {
+    people,
+    gaps,
+    summary: {
+      totalMatched: json.summary?.totalMatched ?? people.length,
+      hiringGap: json.summary?.hiringGap ?? gaps.reduce((s, g) => s + g.gap, 0),
+      filled: json.summary?.filled ?? 0,
+      partial: json.summary?.partial ?? 0,
+      unfilled: json.summary?.unfilled ?? 0,
+    },
+  };
+}
+
 export default function PlanGraphView({ plan }: Props) {
-  const { nodes, edges } = useMemo(() => buildGraph(plan), [plan]);
+  const [staff, setStaff] = useState<MatchPayload | null>(null);
+  const [staffLoading, setStaffLoading] = useState(true);
+  const [staffError, setStaffError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    setStaffLoading(true);
+    setStaffError("");
+    fetchStaffMatch(plan.teamRoles)
+      .then((payload) => {
+        if (!cancelled) setStaff(payload);
+      })
+      .catch((err: Error) => {
+        if (!cancelled) setStaffError(err.message || "Match failed");
+      })
+      .finally(() => {
+        if (!cancelled) setStaffLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [plan.teamRoles]);
+
+  const { nodes, edges } = useMemo(
+    () => buildGraph(plan, staff, staffLoading, staffError),
+    [plan, staff, staffLoading, staffError]
+  );
 
   const onInit = useCallback((instance: { fitView: (opts?: object) => void }) => {
-    instance.fitView({ padding: 0.18, duration: 280 });
+    instance.fitView({ padding: 0.16, duration: 280 });
   }, []);
+
+  // Re-fit when staff column finishes loading so columns stay framed
+  const fitKey = `${staffLoading}-${staff?.summary.totalMatched ?? 0}`;
+  useEffect(() => {
+    // fitView handled via remount key on ReactFlow below
+  }, [fitKey]);
 
   return (
     <div className="space-y-3">
@@ -252,11 +439,15 @@ export default function PlanGraphView({ plan }: Props) {
         <div>
           <h2 className="font-heading text-lg font-semibold text-slate-900">Plan graph</h2>
           <p className="text-xs text-slate-400">
-            Four tidy columns: Roles · Tech · Phases · Skills. Drag or zoom to explore.
+            Five columns: Roles · Staff · Tech · Phases · Skills. Matched from the org roster.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2 text-[10px] font-medium uppercase tracking-wide text-slate-500">
+        <div className="flex flex-wrap items-center gap-2 text-[10px] font-medium uppercase tracking-wide text-slate-500">
           <span className="rounded-md bg-teal-50 px-2 py-1 text-teal-800">Roles</span>
+          <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-1 text-amber-800">
+            Staff
+            {staffLoading && <Loader2 className="h-3 w-3 animate-spin" />}
+          </span>
           <span className="rounded-md bg-cyan-50 px-2 py-1 text-cyan-800">Tech</span>
           <span className="rounded-md bg-pink-50 px-2 py-1 text-pink-800">Phases</span>
           <span className="rounded-md bg-emerald-50 px-2 py-1 text-emerald-800">Skills</span>
@@ -265,12 +456,13 @@ export default function PlanGraphView({ plan }: Props) {
 
       <div className="h-[min(78vh,720px)] w-full overflow-hidden rounded-2xl border border-slate-200 bg-[#f8fafb] shadow-inner">
         <ReactFlow
+          key={fitKey}
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
           onInit={onInit}
           fitView
-          minZoom={0.2}
+          minZoom={0.15}
           maxZoom={1.5}
           nodesDraggable
           nodesConnectable={false}
@@ -287,6 +479,8 @@ export default function PlanGraphView({ plan }: Props) {
               const kind = (n.data as PlanNodeData | undefined)?.kind;
               if (kind === "project") return "#0f766e";
               if (kind === "role") return "#5eead4";
+              if (kind === "staff") return "#fbbf24";
+              if (kind === "gap") return "#fda4af";
               if (kind === "tech") return "#67e8f9";
               if (kind === "phase") return "#f9a8d4";
               if (kind === "skill") return "#6ee7b7";
