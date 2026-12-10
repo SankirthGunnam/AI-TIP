@@ -74,7 +74,7 @@ function RoleCard({ role, onUpdate, onDelete }: { role: TeamRole; onUpdate: (r: 
   const updateSkill = (i: number, v: string) => onUpdate({ ...role, skills: role.skills.map((s, idx) => idx === i ? v : s) });
 
   return (
-    <Card className={cn("border hover:border-indigo-200 transition-colors pl-6", role.critical && "border-l-4 border-l-indigo-400")}>
+    <Card className={cn("border hover:border-teal-200 transition-colors pl-6", role.critical && "border-l-4 border-l-teal-400")}>
       <CardContent className="p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="flex-1 min-w-0">
@@ -84,7 +84,7 @@ function RoleCard({ role, onUpdate, onDelete }: { role: TeamRole; onUpdate: (r: 
               </span>
               {role.critical && (
                 <span title="Critical role">
-                  <Shield className="w-3.5 h-3.5 text-indigo-500" />
+                  <Shield className="w-3.5 h-3.5 text-teal-500" />
                 </span>
               )}
               <Badge className={cn("text-xs font-medium px-2 py-0", LEVEL_BADGE[role.level])}>
@@ -100,7 +100,7 @@ function RoleCard({ role, onUpdate, onDelete }: { role: TeamRole; onUpdate: (r: 
                   onClick={() => updateField("count", Math.max(1, role.count - 1))}
                   className="w-5 h-5 rounded bg-gray-100 hover:bg-gray-200 text-xs flex items-center justify-center font-bold"
                 >−</button>
-                <span className="font-semibold w-5 text-center text-indigo-700">{role.count}</span>
+                <span className="font-semibold w-5 text-center text-teal-700">{role.count}</span>
                 <button
                   onClick={() => updateField("count", role.count + 1)}
                   className="w-5 h-5 rounded bg-gray-100 hover:bg-gray-200 text-xs flex items-center justify-center font-bold"
@@ -136,7 +136,7 @@ function RoleCard({ role, onUpdate, onDelete }: { role: TeamRole; onUpdate: (r: 
               ))}
               <button
                 onClick={addSkill}
-                className="text-xs text-indigo-500 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 rounded-full transition-colors"
+                className="text-xs text-teal-500 hover:text-teal-700 bg-teal-50 hover:bg-teal-100 px-2 py-0.5 rounded-full transition-colors"
               >
                 + Add skill
               </button>
@@ -147,7 +147,7 @@ function RoleCard({ role, onUpdate, onDelete }: { role: TeamRole; onUpdate: (r: 
                 <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Responsibilities</p>
                 {role.responsibilities.map((r, i) => (
                   <div key={i} className="text-xs text-gray-600 flex items-start gap-1">
-                    <span className="text-indigo-400 mt-0.5">•</span>
+                    <span className="text-teal-400 mt-0.5">•</span>
                     {r}
                   </div>
                 ))}
@@ -205,9 +205,9 @@ export default function TeamRolesBoard({ roles, onChange }: Props) {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Users className="w-5 h-5 text-indigo-600" />
+          <Users className="w-5 h-5 text-teal-600" />
           <h2 className="text-lg font-semibold text-gray-900">Team Roles</h2>
-          <Badge className="bg-indigo-100 text-indigo-700 text-xs">{totalHeadcount} people</Badge>
+          <Badge className="bg-teal-100 text-teal-700 text-xs">{totalHeadcount} people</Badge>
         </div>
         <Button onClick={addRole} variant="outline" size="sm" className="gap-1 text-xs h-8">
           <Plus className="w-3.5 h-3.5" /> Add Role

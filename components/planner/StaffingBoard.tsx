@@ -230,7 +230,7 @@ export default function StaffingBoard({ roles }: Props) {
                                 {person.role} · {person.seniority}
                               </p>
                             </div>
-                            <Badge className="bg-indigo-100 text-indigo-700 text-xs shrink-0">
+                            <Badge className="bg-teal-100 text-teal-700 text-xs shrink-0">
                               {person.matchScore}% match
                             </Badge>
                           </div>

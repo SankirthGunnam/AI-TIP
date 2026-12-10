@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { motion, AnimatePresence } from "motion/react";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ProjectPlan, ProjectInput } from "@/types/plan";
 import PlanSummary from "./PlanSummary";
 import TeamRolesBoard from "./TeamRolesBoard";
@@ -19,6 +20,7 @@ interface Props {
 
 export default function PlanDashboard({ plan: initialPlan, input, onRegenerate }: Props) {
   const [plan, setPlan] = useState<ProjectPlan>(initialPlan);
+  const [tab, setTab] = useState("team");
 
   const handleExport = () => {
     const exportData = {
@@ -47,74 +49,96 @@ export default function PlanDashboard({ plan: initialPlan, input, onRegenerate }
         onExport={handleExport}
       />
 
-      <Tabs defaultValue="team" className="w-full">
-        <TabsList className="grid w-full grid-cols-5 h-11">
-          <TabsTrigger value="team" className="flex items-center gap-1.5 text-sm">
-            <Users className="w-4 h-4" />
-            <span className="hidden sm:inline">Team</span>
-            <span className="bg-indigo-100 text-indigo-700 text-xs px-1.5 py-0.5 rounded-full ml-1">
-              {plan.teamRoles.length}
-            </span>
-          </TabsTrigger>
-          <TabsTrigger value="staffing" className="flex items-center gap-1.5 text-sm">
-            <UserCheck className="w-4 h-4" />
-            <span className="hidden sm:inline">Staffing</span>
-          </TabsTrigger>
-          <TabsTrigger value="tech" className="flex items-center gap-1.5 text-sm">
-            <Code2 className="w-4 h-4" />
-            <span className="hidden sm:inline">Tech Stack</span>
-            <span className="bg-purple-100 text-purple-700 text-xs px-1.5 py-0.5 rounded-full ml-1">
-              {plan.techStack.length}
-            </span>
-          </TabsTrigger>
-          <TabsTrigger value="phases" className="flex items-center gap-1.5 text-sm">
-            <Calendar className="w-4 h-4" />
-            <span className="hidden sm:inline">Phases</span>
-            <span className="bg-pink-100 text-pink-700 text-xs px-1.5 py-0.5 rounded-full ml-1">
-              {plan.phases.length}
-            </span>
-          </TabsTrigger>
-          <TabsTrigger value="skills" className="flex items-center gap-1.5 text-sm">
-            <BookOpen className="w-4 h-4" />
-            <span className="hidden sm:inline">Skills</span>
-            <span className="bg-green-100 text-green-700 text-xs px-1.5 py-0.5 rounded-full ml-1">
-              {plan.skills.length}
-            </span>
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="team" className="mt-4">
-          <TeamRolesBoard
-            roles={plan.teamRoles}
-            onChange={(roles) => setPlan((p) => ({ ...p, teamRoles: roles }))}
-          />
-        </TabsContent>
-
-        <TabsContent value="staffing" className="mt-4">
-          <StaffingBoard roles={plan.teamRoles} />
-        </TabsContent>
-
-        <TabsContent value="tech" className="mt-4">
-          <TechStackBoard
-            techStack={plan.techStack}
-            onChange={(tech) => setPlan((p) => ({ ...p, techStack: tech }))}
-          />
-        </TabsContent>
-
-        <TabsContent value="phases" className="mt-4">
-          <PhasesBoard
-            phases={plan.phases}
-            onChange={(phases) => setPlan((p) => ({ ...p, phases }))}
-          />
-        </TabsContent>
-
-        <TabsContent value="skills" className="mt-4">
-          <SkillsBoard
-            skills={plan.skills}
-            onChange={(skills) => setPlan((p) => ({ ...p, skills }))}
-          />
-        </TabsContent>
+      <Tabs value={tab} onValueChange={setTab} className="w-full">
+        <div className="sticky top-14 z-40 -mx-4 border-b border-slate-200/70 bg-[#f4f7f8]/95 px-4 py-2 backdrop-blur-md sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+          <TabsList className="tabs-scroll h-auto w-full justify-start gap-1 rounded-xl bg-white/80 p-1 shadow-sm shadow-slate-900/5 sm:grid sm:grid-cols-5 sm:overflow-visible">
+            <TabsTrigger
+              value="team"
+              className="min-w-[5.5rem] shrink-0 gap-1.5 rounded-lg px-3 py-2.5 text-xs sm:min-w-0 sm:text-sm"
+            >
+              <Users className="h-4 w-4" />
+              <span>Team</span>
+              <span className="rounded bg-teal-100 px-1.5 py-0.5 text-[10px] text-teal-800">
+                {plan.teamRoles.length}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="staffing"
+              className="min-w-[5.5rem] shrink-0 gap-1.5 rounded-lg px-3 py-2.5 text-xs sm:min-w-0 sm:text-sm"
+            >
+              <UserCheck className="h-4 w-4" />
+              <span>Staff</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="tech"
+              className="min-w-[5.5rem] shrink-0 gap-1.5 rounded-lg px-3 py-2.5 text-xs sm:min-w-0 sm:text-sm"
+            >
+              <Code2 className="h-4 w-4" />
+              <span>Tech</span>
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-700">
+                {plan.techStack.length}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="phases"
+              className="min-w-[5.5rem] shrink-0 gap-1.5 rounded-lg px-3 py-2.5 text-xs sm:min-w-0 sm:text-sm"
+            >
+              <Calendar className="h-4 w-4" />
+              <span>Phases</span>
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-700">
+                {plan.phases.length}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="skills"
+              className="min-w-[5.5rem] shrink-0 gap-1.5 rounded-lg px-3 py-2.5 text-xs sm:min-w-0 sm:text-sm"
+            >
+              <BookOpen className="h-4 w-4" />
+              <span>Skills</span>
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-700">
+                {plan.skills.length}
+              </span>
+            </TabsTrigger>
+          </TabsList>
+        </div>
       </Tabs>
+
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={tab}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          className="mt-2"
+        >
+          {tab === "team" && (
+            <TeamRolesBoard
+              roles={plan.teamRoles}
+              onChange={(roles) => setPlan((p) => ({ ...p, teamRoles: roles }))}
+            />
+          )}
+          {tab === "staffing" && <StaffingBoard roles={plan.teamRoles} />}
+          {tab === "tech" && (
+            <TechStackBoard
+              techStack={plan.techStack}
+              onChange={(tech) => setPlan((p) => ({ ...p, techStack: tech }))}
+            />
+          )}
+          {tab === "phases" && (
+            <PhasesBoard
+              phases={plan.phases}
+              onChange={(phases) => setPlan((p) => ({ ...p, phases }))}
+            />
+          )}
+          {tab === "skills" && (
+            <SkillsBoard
+              skills={plan.skills}
+              onChange={(skills) => setPlan((p) => ({ ...p, skills }))}
+            />
+          )}
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 }

@@ -1,17 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import { motion, AnimatePresence } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
-import { Sparkles, Loader2, Lightbulb } from "lucide-react";
+import { Sparkles, Loader2, Lightbulb, ChevronDown } from "lucide-react";
 import { ProjectInput, ProjectDomain, ProjectComplexity } from "@/types/plan";
 import { DOMAIN_LABELS } from "@/lib/plan-utils";
+import { cn } from "@/lib/utils";
 
 interface Props {
   onSubmit: (input: ProjectInput) => Promise<void>;
@@ -21,21 +22,24 @@ interface Props {
 const EXAMPLE_PROJECTS = [
   {
     name: "HealthTrack Pro",
-    description: "A patient management platform for small clinics. Includes appointment scheduling, electronic health records, prescription management, billing integration, and telemedicine video calls.",
+    description:
+      "A patient management platform for small clinics. Includes appointment scheduling, electronic health records, prescription management, billing integration, and telemedicine video calls.",
     domain: "healthcare" as ProjectDomain,
     complexity: "high" as ProjectComplexity,
     durationMonths: 9,
   },
   {
     name: "RetailAI Analytics",
-    description: "Real-time sales analytics and demand forecasting SaaS for retail chains. Uses ML to predict inventory needs, detect fraud, and generate personalized promotions.",
+    description:
+      "Real-time sales analytics and demand forecasting SaaS for retail chains. Uses ML to predict inventory needs, detect fraud, and generate personalized promotions.",
     domain: "ml-ai" as ProjectDomain,
     complexity: "enterprise" as ProjectComplexity,
     durationMonths: 12,
   },
   {
     name: "DeliverEase App",
-    description: "Last-mile delivery mobile app for drivers and customers. Real-time tracking, route optimization, in-app chat, proof of delivery, and driver earnings dashboard.",
+    description:
+      "Last-mile delivery mobile app for drivers and customers. Real-time tracking, route optimization, in-app chat, proof of delivery, and driver earnings dashboard.",
     domain: "mobile" as ProjectDomain,
     complexity: "medium" as ProjectComplexity,
     durationMonths: 5,
@@ -68,61 +72,70 @@ export default function ProjectInputForm({ onSubmit, loading }: Props) {
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
-      <div className="text-center space-y-2">
-        <div className="inline-flex items-center gap-2 bg-indigo-50 text-indigo-700 px-4 py-1.5 rounded-full text-sm font-medium border border-indigo-200">
-          <Sparkles className="w-4 h-4" />
-          AI-Powered Project Planner
-        </div>
-        <h1 className="text-3xl font-bold text-gray-900">Plan Your Next Project</h1>
-        <p className="text-gray-500 text-base">
-          Describe your project and get an instant AI-generated plan — team structure, tech stack, phases, and more.
+    <div className="mx-auto max-w-2xl space-y-6 sm:space-y-8">
+      <div className="space-y-3 text-center animate-fade-up">
+        <p className="font-heading text-4xl font-semibold tracking-tight text-slate-900 sm:text-5xl">
+          PlanForge
+        </p>
+        <h1 className="font-heading text-xl font-medium text-slate-700 sm:text-2xl">
+          Plan your next project in minutes
+        </h1>
+        <p className="mx-auto max-w-lg text-sm text-slate-500 sm:text-base">
+          Describe the work and get an editable AI plan — team, tech stack, phases, skills, and org staffing match.
         </p>
       </div>
 
-      {/* Quick example buttons */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-2 text-sm text-gray-500">
-          <Lightbulb className="w-4 h-4" />
-          <span>Try an example:</span>
+      <div className="space-y-2.5 animate-fade-up stagger-1">
+        <div className="flex items-center gap-2 text-sm text-slate-500">
+          <Lightbulb className="h-4 w-4 text-teal-700" />
+          <span>Try an example</span>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 sm:flex-wrap sm:overflow-visible">
           {EXAMPLE_PROJECTS.map((ex) => (
             <button
               key={ex.name}
+              type="button"
               onClick={() => loadExample(ex)}
-              className="text-xs bg-white border border-gray-200 hover:border-indigo-300 hover:bg-indigo-50 text-gray-700 px-3 py-1.5 rounded-full transition-colors cursor-pointer"
+              className={cn(
+                "shrink-0 rounded-lg border px-3 py-2 text-left text-xs transition-all hover-lift cursor-pointer",
+                form.name === ex.name
+                  ? "border-teal-400 bg-teal-50 text-teal-900"
+                  : "border-slate-200 bg-white/80 text-slate-700 hover:border-teal-300 hover:bg-teal-50/60"
+              )}
             >
-              {ex.name}
+              <span className="block font-semibold">{ex.name}</span>
+              <span className="mt-0.5 block capitalize text-[10px] text-slate-400">
+                {ex.domain} · {ex.durationMonths} mo
+              </span>
             </button>
           ))}
         </div>
       </div>
 
-      <Card className="border-gray-200 shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-lg">Project Details</CardTitle>
-          <CardDescription>Fill in the project information to generate your plan</CardDescription>
+      <Card className="animate-fade-up stagger-2 border-slate-200/80 bg-white/90 shadow-sm shadow-slate-900/5 backdrop-blur-sm">
+        <CardHeader className="space-y-1 px-4 pt-5 sm:px-6">
+          <CardTitle className="font-heading text-lg">Project details</CardTitle>
+          <CardDescription>The more detail you give, the sharper the plan.</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="px-4 pb-5 sm:px-6">
           <form onSubmit={handleSubmit} className="space-y-5">
             <div className="space-y-1.5">
-              <Label htmlFor="name">Project Name *</Label>
+              <Label htmlFor="name">Project name *</Label>
               <Input
                 id="name"
                 placeholder="e.g. HealthTrack Pro, RetailAI Dashboard..."
                 value={form.name}
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                 required
-                className="h-10"
+                className="h-11"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="description">Project Description *</Label>
+              <Label htmlFor="description">Project description *</Label>
               <Textarea
                 id="description"
-                placeholder="Describe what you're building, the core features, target users, and business goals. The more detail, the better the plan."
+                placeholder="Describe what you're building, core features, target users, and business goals."
                 value={form.description}
                 onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
                 required
@@ -131,14 +144,14 @@ export default function ProjectInputForm({ onSubmit, loading }: Props) {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>Domain</Label>
                 <Select
                   value={form.domain}
                   onValueChange={(v) => setForm((f) => ({ ...f, domain: v as ProjectDomain }))}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="h-11 w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -155,9 +168,11 @@ export default function ProjectInputForm({ onSubmit, loading }: Props) {
                 <Label>Complexity</Label>
                 <Select
                   value={form.complexity}
-                  onValueChange={(v) => setForm((f) => ({ ...f, complexity: v as ProjectComplexity }))}
+                  onValueChange={(v) =>
+                    setForm((f) => ({ ...f, complexity: v as ProjectComplexity }))
+                  }
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="h-11 w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -171,9 +186,9 @@ export default function ProjectInputForm({ onSubmit, loading }: Props) {
             </div>
 
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <Label>Project Duration</Label>
-                <span className="text-sm font-semibold text-indigo-600">
+              <div className="flex items-center justify-between gap-3">
+                <Label>Project duration</Label>
+                <span className="text-sm font-semibold text-teal-700">
                   {form.durationMonths} {form.durationMonths === 1 ? "month" : "months"}
                 </span>
               </div>
@@ -182,83 +197,101 @@ export default function ProjectInputForm({ onSubmit, loading }: Props) {
                 max={24}
                 step={1}
                 value={[form.durationMonths]}
-                onValueChange={(vals) => { const v = Array.isArray(vals) ? vals[0] : vals; setForm((f) => ({ ...f, durationMonths: v as number })); }}
+                onValueChange={(vals) => {
+                  const v = Array.isArray(vals) ? vals[0] : vals;
+                  setForm((f) => ({ ...f, durationMonths: v as number }));
+                }}
                 className="w-full"
               />
-              <div className="flex justify-between text-xs text-gray-400">
-                <span>1 month</span>
-                <span>12 months</span>
-                <span>24 months</span>
+              <div className="flex justify-between text-xs text-slate-400">
+                <span>1 mo</span>
+                <span className="hidden sm:inline">12 mo</span>
+                <span>24 mo</span>
               </div>
             </div>
 
             <button
               type="button"
               onClick={() => setShowAdvanced(!showAdvanced)}
-              className="text-sm text-indigo-600 hover:text-indigo-700 font-medium flex items-center gap-1"
+              className="flex items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-800"
             >
-              {showAdvanced ? "▾" : "▸"} Advanced Options
+              <ChevronDown
+                className={cn("h-4 w-4 transition-transform", showAdvanced && "rotate-180")}
+              />
+              Advanced options
             </button>
 
-            {showAdvanced && (
-              <div className="space-y-4 pt-1 border-t border-gray-100">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="budget">Budget Range</Label>
-                    <Input
-                      id="budget"
-                      placeholder="e.g. $100k-$300k"
-                      value={form.budget}
-                      onChange={(e) => setForm((f) => ({ ...f, budget: e.target.value }))}
-                    />
+            <AnimatePresence initial={false}>
+              {showAdvanced && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.25 }}
+                  className="overflow-hidden"
+                >
+                  <div className="space-y-4 border-t border-slate-100 pt-4">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="budget">Budget range</Label>
+                        <Input
+                          id="budget"
+                          placeholder="e.g. $100k-$300k"
+                          value={form.budget}
+                          onChange={(e) => setForm((f) => ({ ...f, budget: e.target.value }))}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="teamSize">Team size preference</Label>
+                        <Input
+                          id="teamSize"
+                          placeholder="e.g. 5-8 people"
+                          value={form.teamSizePreference}
+                          onChange={(e) =>
+                            setForm((f) => ({ ...f, teamSizePreference: e.target.value }))
+                          }
+                        />
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="existing">Existing tech / must-use stack</Label>
+                      <Input
+                        id="existing"
+                        placeholder="e.g. We already use AWS, Python, React..."
+                        value={form.existingTech}
+                        onChange={(e) => setForm((f) => ({ ...f, existingTech: e.target.value }))}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="constraints">Constraints or special requirements</Label>
+                      <Textarea
+                        id="constraints"
+                        placeholder="e.g. Must be HIPAA compliant, no vendor lock-in, remote team..."
+                        value={form.constraints}
+                        onChange={(e) => setForm((f) => ({ ...f, constraints: e.target.value }))}
+                        rows={2}
+                        className="resize-none"
+                      />
+                    </div>
                   </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="teamSize">Team Size Preference</Label>
-                    <Input
-                      id="teamSize"
-                      placeholder="e.g. 5-8 people"
-                      value={form.teamSizePreference}
-                      onChange={(e) => setForm((f) => ({ ...f, teamSizePreference: e.target.value }))}
-                    />
-                  </div>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="existing">Existing Tech / Must-Use Stack</Label>
-                  <Input
-                    id="existing"
-                    placeholder="e.g. We already use AWS, Python, React..."
-                    value={form.existingTech}
-                    onChange={(e) => setForm((f) => ({ ...f, existingTech: e.target.value }))}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="constraints">Constraints or Special Requirements</Label>
-                  <Textarea
-                    id="constraints"
-                    placeholder="e.g. Must be HIPAA compliant, no vendor lock-in, remote team..."
-                    value={form.constraints}
-                    onChange={(e) => setForm((f) => ({ ...f, constraints: e.target.value }))}
-                    rows={2}
-                    className="resize-none"
-                  />
-                </div>
-              </div>
-            )}
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             <Button
               type="submit"
               disabled={loading || !form.name.trim() || !form.description.trim()}
-              className="w-full h-11 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-base"
+              className="h-12 w-full bg-teal-700 text-base font-semibold text-white hover:bg-teal-800"
             >
               {loading ? (
                 <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Generating Plan...
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Generating plan...
                 </>
               ) : (
                 <>
-                  <Sparkles className="w-4 h-4 mr-2" />
-                  Generate Project Plan
+                  <Sparkles className="mr-2 h-4 w-4" />
+                  Generate project plan
                 </>
               )}
             </Button>

@@ -167,9 +167,9 @@ export default function TechStackBoard({ techStack, onChange }: Props) {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Code2 className="w-5 h-5 text-purple-600" />
+          <Code2 className="w-5 h-5 text-teal-600" />
           <h2 className="text-lg font-semibold text-gray-900">Tech Stack</h2>
-          <Badge className="bg-purple-100 text-purple-700 text-xs">{techStack.length} items</Badge>
+          <Badge className="bg-teal-100 text-teal-700 text-xs">{techStack.length} items</Badge>
         </div>
         <Button onClick={addTech} variant="outline" size="sm" className="gap-1 text-xs h-8">
           <Plus className="w-3.5 h-3.5" /> Add Tech
@@ -183,8 +183,8 @@ export default function TechStackBoard({ techStack, onChange }: Props) {
           className={cn(
             "text-xs px-2.5 py-1 rounded-full border transition-colors",
             activeCategory === "all"
-              ? "bg-purple-600 text-white border-purple-600"
-              : "bg-white text-gray-600 border-gray-200 hover:border-purple-300"
+              ? "bg-teal-600 text-white border-teal-600"
+              : "bg-white text-gray-600 border-gray-200 hover:border-teal-300"
           )}
         >
           All ({techStack.length})
@@ -196,8 +196,8 @@ export default function TechStackBoard({ techStack, onChange }: Props) {
             className={cn(
               "text-xs px-2.5 py-1 rounded-full border transition-colors",
               activeCategory === cat
-                ? "bg-purple-600 text-white border-purple-600"
-                : "bg-white text-gray-600 border-gray-200 hover:border-purple-300"
+                ? "bg-teal-600 text-white border-teal-600"
+                : "bg-white text-gray-600 border-gray-200 hover:border-teal-300"
             )}
           >
             {CATEGORY_ICONS[cat]} {cat} ({grouped[cat].length})
