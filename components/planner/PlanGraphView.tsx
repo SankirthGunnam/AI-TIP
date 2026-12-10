@@ -12,11 +12,14 @@ import {
   type Node,
   type Edge,
   type NodeProps,
+  useReactFlow,
+  ReactFlowProvider,
 } from "@xyflow/react";
+import dagre from "@dagrejs/dagre";
 import "@xyflow/react/dist/style.css";
 import { ProjectPlan, TeamRole } from "@/types/plan";
 import { cn } from "@/lib/utils";
-import { Loader2 } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 
 interface Props {
   plan: ProjectPlan;
@@ -28,6 +31,7 @@ type PlanNodeData = {
   label: string;
   subtitle?: string;
   kind: PlanNodeKind;
+  detail?: string;
 };
 
 type StaffPerson = {
@@ -56,15 +60,12 @@ type MatchPayload = {
   };
 };
 
-const NODE_W = 176;
-const NODE_H = 52;
-const COL_GAP = 40;
-const ROW_GAP = 16;
-const PROJECT_Y = 12;
-const GROUP_Y = 112;
-const ITEM_START_Y = 196;
+const NODE_W = 178;
+const NODE_H = 58;
+const PROJECT_W = 220;
+const PROJECT_H = 72;
 
-function PlanNode({ data }: NodeProps) {
+function PlanNode({ data, selected }: NodeProps) {
   const d = data as PlanNodeData;
   const styles: Record<PlanNodeKind, string> = {
     project: "border-teal-700 bg-teal-700 text-white shadow-md shadow-teal-900/15",
@@ -82,14 +83,13 @@ function PlanNode({ data }: NodeProps) {
   return (
     <div
       className={cn(
-        "flex flex-col justify-center rounded-xl border px-3 py-2 text-left shadow-sm",
-        isProject ? "h-[64px] w-[240px]" : "h-[52px] w-[176px]",
-        styles[d.kind]
+        "flex cursor-pointer flex-col justify-center rounded-xl border px-3 py-2 text-left shadow-sm transition-shadow hover:shadow-md",
+        isProject ? "h-[72px] w-[220px]" : "h-[58px] w-[178px]",
+        styles[d.kind],
+        selected && "ring-2 ring-teal-600 ring-offset-2"
       )}
     >
-      {!isProject && (
-        <Handle type="target" position={Position.Top} className="!bg-slate-400 !w-2 !h-2 !border-0" />
-      )}
+      <Handle type="target" position={Position.Left} className="!bg-slate-400 !h-2 !w-2 !border-0" />
       <div className={cn("truncate text-[12px] font-semibold leading-tight", isProject && "text-sm")}>
         {d.label}
       </div>
@@ -103,7 +103,7 @@ function PlanNode({ data }: NodeProps) {
           {d.subtitle}
         </div>
       )}
-      <Handle type="source" position={Position.Bottom} className="!bg-slate-400 !w-2 !h-2 !border-0" />
+      <Handle type="source" position={Position.Right} className="!bg-slate-400 !h-2 !w-2 !border-0" />
     </div>
   );
 }
@@ -115,12 +115,14 @@ type LaneItem = {
   label: string;
   subtitle?: string;
   kind: PlanNodeKind;
+  detail?: string;
 };
 
-type Lane = {
+type Branch = {
   id: string;
   label: string;
   color: string;
+  sequential: boolean;
   items: LaneItem[];
 };
 
@@ -132,10 +134,9 @@ function buildStaffItems(staff: MatchPayload | null, loading: boolean, error: st
     return [{ id: "staff-error", label: "Staff match failed", subtitle: error.slice(0, 48), kind: "gap" }];
   }
   if (!staff) {
-    return [{ id: "staff-empty", label: "No staff yet", subtitle: "Run match from Roles", kind: "gap" }];
+    return [{ id: "staff-empty", label: "No staff yet", subtitle: "Waiting for match", kind: "gap" }];
   }
 
-  // Prefer showing one person per role first so every role is represented
   const byRole = new Map<string, StaffPerson[]>();
   for (const p of staff.people) {
     const list = byRole.get(p.roleTitle) ?? [];
@@ -150,19 +151,21 @@ function buildStaffItems(staff: MatchPayload | null, loading: boolean, error: st
     for (const p of list.slice(1)) prioritized.push(p);
   }
 
-  const people = prioritized.slice(0, 10).map((p) => ({
+  const people = prioritized.slice(0, 8).map((p) => ({
     id: `staff-${p.employeeId}`,
     label: p.name,
-    subtitle: `${p.roleTitle} · ${p.matchScore}% match`,
+    subtitle: `${p.roleTitle} · ${p.matchScore}%`,
     kind: "staff" as const,
+    detail: `${p.seniority} · ${p.availabilityPct}% available · matched to ${p.roleTitle}`,
   }));
 
-  const remainingSlots = Math.max(0, 10 - people.length);
+  const remainingSlots = Math.max(0, 8 - people.length);
   const gaps = staff.gaps.slice(0, remainingSlots).map((g) => ({
     id: `gap-${g.roleTitle}`,
     label: `Open: ${g.roleTitle}`,
     subtitle: `Hiring gap · need ${g.gap}`,
     kind: "gap" as const,
+    detail: `Still need ${g.gap} person(s) for ${g.roleTitle}`,
   }));
 
   const items = [...people, ...gaps];
@@ -172,13 +175,53 @@ function buildStaffItems(staff: MatchPayload | null, loading: boolean, error: st
   return items;
 }
 
+function layoutTree(nodes: Node[], edges: Edge[]): Node[] {
+  const g = new dagre.graphlib.Graph().setDefaultEdgeLabel(() => ({}));
+  g.setGraph({
+    rankdir: "LR",
+    nodesep: 36,
+    ranksep: 90,
+    marginx: 32,
+    marginy: 32,
+  });
+
+  nodes.forEach((node) => {
+    const isProject = node.id === "project";
+    g.setNode(node.id, {
+      width: isProject ? PROJECT_W : NODE_W,
+      height: isProject ? PROJECT_H : NODE_H,
+    });
+  });
+  edges.forEach((edge) => g.setEdge(edge.source, edge.target));
+  dagre.layout(g);
+
+  // Dagre LR often stacks sibling branches bottom→top; flip Y so Roles stays on top.
+  const laid = nodes.map((node) => {
+    const pos = g.node(node.id);
+    const isProject = node.id === "project";
+    const w = isProject ? PROJECT_W : NODE_W;
+    const h = isProject ? PROJECT_H : NODE_H;
+    return {
+      ...node,
+      position: { x: pos.x - w / 2, y: -(pos.y - h / 2) },
+      sourcePosition: Position.Right,
+      targetPosition: Position.Left,
+    };
+  });
+  const minY = Math.min(...laid.map((n) => n.position.y));
+  return laid.map((node) => ({
+    ...node,
+    position: { x: node.position.x, y: node.position.y - minY + 24 },
+  }));
+}
+
 function buildGraph(
   plan: ProjectPlan,
   staff: MatchPayload | null,
   staffLoading: boolean,
   staffError: string
 ): { nodes: Node[]; edges: Edge[] } {
-  const nodes: Node[] = [];
+  const rawNodes: Node[] = [];
   const edges: Edge[] = [];
 
   const staffItems = buildStaffItems(staff, staffLoading, staffError);
@@ -191,159 +234,156 @@ function buildGraph(
       ? "Loading…"
       : `${staffItems.length} items`;
 
-  const lanes: Lane[] = [
+  const branches: Branch[] = [
     {
       id: "group-roles",
       label: "Team Roles",
       color: "#0f766e",
+      sequential: false,
       items: plan.teamRoles.slice(0, 8).map((role) => ({
         id: `role-${role.id}`,
         label: role.title,
         subtitle: `${role.count}× · ${role.level}${role.critical ? " · critical" : ""}`,
         kind: "role",
+        detail: role.skills?.slice(0, 4).join(" · ") || role.responsibilities?.slice(0, 2).join(" · "),
       })),
     },
     {
       id: "group-staff",
       label: "Staff",
       color: "#d97706",
+      sequential: false,
       items: staffItems,
     },
     {
       id: "group-tech",
       label: "Tech Stack",
       color: "#0891b2",
+      sequential: false,
       items: plan.techStack.slice(0, 8).map((tech) => ({
         id: `tech-${tech.id}`,
         label: tech.name,
         subtitle: `${tech.category} · ${tech.priority}`,
         kind: "tech",
+        detail: tech.reason,
       })),
     },
     {
       id: "group-phases",
       label: "Phases",
       color: "#db2777",
+      sequential: true,
       items: plan.phases.map((phase, i) => ({
         id: `phase-${phase.id}`,
         label: phase.name,
         subtitle: `${phase.durationWeeks}w · step ${i + 1}`,
         kind: "phase",
+        detail: phase.deliverables?.slice(0, 3).join(" · "),
       })),
     },
     {
       id: "group-skills",
       label: "Skills",
       color: "#059669",
+      sequential: false,
       items: plan.skills.slice(0, 8).map((skill) => ({
         id: `skill-${skill.id}`,
         label: skill.skill,
         subtitle: `${skill.category} · ${skill.level}`,
         kind: "skill",
+        detail: skill.rolesNeeding?.slice(0, 3).join(" · "),
       })),
     },
   ];
 
-  const colCount = lanes.length;
-  const totalWidth = colCount * NODE_W + (colCount - 1) * COL_GAP;
-  const projectW = 240;
-  const projectX = (totalWidth - projectW) / 2;
   const projectId = "project";
-
-  nodes.push({
+  rawNodes.push({
     id: projectId,
     type: "planNode",
-    position: { x: projectX, y: PROJECT_Y },
+    position: { x: 0, y: 0 },
     data: {
       label: plan.projectName,
       subtitle: `${plan.totalTeamSize} people · ${plan.phases.length} phases · ${plan.riskLevel} risk`,
       kind: "project",
+      detail: plan.summary,
     },
-    sourcePosition: Position.Bottom,
-    targetPosition: Position.Top,
   });
 
-  lanes.forEach((lane, col) => {
-    const x = col * (NODE_W + COL_GAP);
-    const groupSubtitle = lane.id === "group-staff" ? staffSubtitle : `${lane.items.length} items`;
-
-    nodes.push({
-      id: lane.id,
+  // Horizontal tree: Project → branch hubs → leaf peers (phases chain left→right)
+  branches.forEach((branch) => {
+    const subtitle = branch.id === "group-staff" ? staffSubtitle : `${branch.items.length} items`;
+    rawNodes.push({
+      id: branch.id,
       type: "planNode",
-      position: { x, y: GROUP_Y },
+      position: { x: 0, y: 0 },
       data: {
-        label: lane.label,
-        subtitle: groupSubtitle,
+        label: branch.label,
+        subtitle,
         kind: "group",
+        detail: `${branch.label} branch for ${plan.projectName}`,
       },
-      sourcePosition: Position.Bottom,
-      targetPosition: Position.Top,
     });
 
     edges.push({
-      id: `e-${projectId}-${lane.id}`,
+      id: `e-${projectId}-${branch.id}`,
       source: projectId,
-      target: lane.id,
+      target: branch.id,
       type: "smoothstep",
       animated: true,
-      style: { stroke: lane.color, strokeWidth: 1.75 },
-      markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: lane.color },
+      style: { stroke: branch.color, strokeWidth: 1.8 },
+      markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: branch.color },
     });
 
-    lane.items.forEach((item, index) => {
-      const y = ITEM_START_Y + index * (NODE_H + ROW_GAP);
-      nodes.push({
+    branch.items.forEach((item, index) => {
+      rawNodes.push({
         id: item.id,
         type: "planNode",
-        position: { x, y },
+        position: { x: 0, y: 0 },
         data: {
           label: item.label,
           subtitle: item.subtitle,
           kind: item.kind,
+          detail: item.detail,
         },
-        sourcePosition: Position.Bottom,
-        targetPosition: Position.Top,
       });
 
-      if (index === 0) {
-        edges.push({
-          id: `e-${lane.id}-${item.id}`,
-          source: lane.id,
-          target: item.id,
-          type: "smoothstep",
-          style: {
-            stroke: lane.id === "group-phases" ? lane.color : "#94a3b8",
-            strokeWidth: 1.25,
-          },
-          markerEnd: {
-            type: MarkerType.ArrowClosed,
-            width: 14,
-            height: 14,
-            color: lane.id === "group-phases" ? lane.color : "#94a3b8",
-          },
-        });
+      if (branch.sequential) {
+        if (index === 0) {
+          edges.push({
+            id: `e-${branch.id}-${item.id}`,
+            source: branch.id,
+            target: item.id,
+            type: "smoothstep",
+            style: { stroke: branch.color, strokeWidth: 1.5 },
+            markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: branch.color },
+          });
+        } else {
+          const prev = branch.items[index - 1];
+          edges.push({
+            id: `e-seq-${prev.id}-${item.id}`,
+            source: prev.id,
+            target: item.id,
+            type: "smoothstep",
+            animated: true,
+            label: "next",
+            style: { stroke: "#fb7185", strokeWidth: 1.5 },
+            markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: "#fb7185" },
+          });
+        }
       } else {
-        const prev = lane.items[index - 1];
-        const isPhaseChain = lane.id === "group-phases";
+        // Sibling leaves on the same branch — not a dependency stack
         edges.push({
-          id: `e-${prev.id}-${item.id}`,
-          source: prev.id,
+          id: `e-${branch.id}-${item.id}`,
+          source: branch.id,
           target: item.id,
           type: "smoothstep",
-          animated: isPhaseChain,
-          style: {
-            stroke: isPhaseChain ? "#fb7185" : "#cbd5e1",
-            strokeWidth: isPhaseChain ? 1.5 : 1.1,
-          },
-          markerEnd: isPhaseChain
-            ? { type: MarkerType.ArrowClosed, width: 14, height: 14, color: "#fb7185" }
-            : undefined,
+          style: { stroke: "#94a3b8", strokeWidth: 1.15 },
         });
       }
     });
   });
 
-  return { nodes, edges };
+  return { nodes: layoutTree(rawNodes, edges), edges };
 }
 
 async function fetchStaffMatch(roles: TeamRole[]): Promise<MatchPayload> {
@@ -394,10 +434,115 @@ async function fetchStaffMatch(roles: TeamRole[]): Promise<MatchPayload> {
   };
 }
 
-export default function PlanGraphView({ plan }: Props) {
+function GraphCanvas({
+  nodes,
+  edges,
+  selected,
+  onSelect,
+}: {
+  nodes: Node[];
+  edges: Edge[];
+  selected: PlanNodeData | null;
+  onSelect: (data: PlanNodeData | null) => void;
+}) {
+  const { fitView, setCenter, getNode } = useReactFlow();
+
+  useEffect(() => {
+    const t = setTimeout(() => fitView({ padding: 0.12, duration: 280 }), 60);
+    return () => clearTimeout(t);
+  }, [nodes, fitView]);
+
+  const onNodeClick = useCallback(
+    (_event: React.MouseEvent, node: Node) => {
+      const data = node.data as PlanNodeData;
+      onSelect(data);
+      const n = getNode(node.id);
+      if (n) {
+        const w = node.id === "project" ? PROJECT_W : NODE_W;
+        const h = node.id === "project" ? PROJECT_H : NODE_H;
+        setCenter(n.position.x + w / 2, n.position.y + h / 2, {
+          zoom: 1.05,
+          duration: 320,
+        });
+      }
+    },
+    [getNode, onSelect, setCenter]
+  );
+
+  return (
+    <>
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={nodeTypes}
+        onInit={() => fitView({ padding: 0.12, duration: 280 })}
+        onNodeClick={onNodeClick}
+        onPaneClick={() => onSelect(null)}
+        fitView
+        minZoom={0.15}
+        maxZoom={1.8}
+        nodesDraggable
+        nodesConnectable={false}
+        elementsSelectable
+        panOnDrag
+        zoomOnScroll
+        zoomOnPinch
+        proOptions={{ hideAttribution: true }}
+        defaultEdgeOptions={{ type: "smoothstep" }}
+      >
+        <Background gap={22} size={1} color="#dbe3e8" />
+        <Controls showInteractive className="!bg-white !border-slate-200 !shadow-sm" />
+        <MiniMap
+          className="!bg-white !border-slate-200"
+          pannable
+          zoomable
+          nodeColor={(n) => {
+            const kind = (n.data as PlanNodeData | undefined)?.kind;
+            if (kind === "project") return "#0f766e";
+            if (kind === "role") return "#5eead4";
+            if (kind === "staff") return "#fbbf24";
+            if (kind === "gap") return "#fda4af";
+            if (kind === "tech") return "#67e8f9";
+            if (kind === "phase") return "#f9a8d4";
+            if (kind === "skill") return "#6ee7b7";
+            if (kind === "group") return "#e2e8f0";
+            return "#cbd5e1";
+          }}
+        />
+      </ReactFlow>
+
+      {selected && (
+        <div className="pointer-events-auto absolute bottom-4 left-4 right-4 z-10 mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-lg backdrop-blur sm:left-auto sm:right-4 sm:mx-0">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                {selected.kind}
+              </p>
+              <h3 className="font-heading text-base font-semibold text-slate-900">{selected.label}</h3>
+              {selected.subtitle && <p className="mt-0.5 text-xs text-slate-500">{selected.subtitle}</p>}
+              {selected.detail && <p className="mt-2 text-sm leading-relaxed text-slate-700">{selected.detail}</p>}
+              <p className="mt-2 text-[11px] text-slate-400">Drag · scroll-zoom · pan · click for details</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onSelect(null)}
+              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              aria-label="Close"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function PlanGraphInner({ plan }: Props) {
   const [staff, setStaff] = useState<MatchPayload | null>(null);
   const [staffLoading, setStaffLoading] = useState(true);
   const [staffError, setStaffError] = useState("");
+  const [selected, setSelected] = useState<PlanNodeData | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -423,23 +568,13 @@ export default function PlanGraphView({ plan }: Props) {
     [plan, staff, staffLoading, staffError]
   );
 
-  const onInit = useCallback((instance: { fitView: (opts?: object) => void }) => {
-    instance.fitView({ padding: 0.16, duration: 280 });
-  }, []);
-
-  // Re-fit when staff column finishes loading so columns stay framed
-  const fitKey = `${staffLoading}-${staff?.summary.totalMatched ?? 0}`;
-  useEffect(() => {
-    // fitView handled via remount key on ReactFlow below
-  }, [fitKey]);
-
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 className="font-heading text-lg font-semibold text-slate-900">Plan graph</h2>
           <p className="text-xs text-slate-400">
-            Five columns: Roles · Staff · Tech · Phases · Skills. Matched from the org roster.
+            Horizontal tree: project → branches → leaves. Only Phases are sequenced.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-[10px] font-medium uppercase tracking-wide text-slate-500">
@@ -454,42 +589,17 @@ export default function PlanGraphView({ plan }: Props) {
         </div>
       </div>
 
-      <div className="h-[min(78vh,720px)] w-full overflow-hidden rounded-2xl border border-slate-200 bg-[#f8fafb] shadow-inner">
-        <ReactFlow
-          key={fitKey}
-          nodes={nodes}
-          edges={edges}
-          nodeTypes={nodeTypes}
-          onInit={onInit}
-          fitView
-          minZoom={0.15}
-          maxZoom={1.5}
-          nodesDraggable
-          nodesConnectable={false}
-          elementsSelectable
-          proOptions={{ hideAttribution: true }}
-        >
-          <Background gap={20} size={1} color="#dbe3e8" />
-          <Controls showInteractive={false} className="!bg-white !border-slate-200 !shadow-sm" />
-          <MiniMap
-            className="!bg-white !border-slate-200"
-            pannable
-            zoomable
-            nodeColor={(n) => {
-              const kind = (n.data as PlanNodeData | undefined)?.kind;
-              if (kind === "project") return "#0f766e";
-              if (kind === "role") return "#5eead4";
-              if (kind === "staff") return "#fbbf24";
-              if (kind === "gap") return "#fda4af";
-              if (kind === "tech") return "#67e8f9";
-              if (kind === "phase") return "#f9a8d4";
-              if (kind === "skill") return "#6ee7b7";
-              if (kind === "group") return "#e2e8f0";
-              return "#cbd5e1";
-            }}
-          />
-        </ReactFlow>
+      <div className="relative h-[min(82vh,820px)] w-full overflow-hidden rounded-2xl border border-slate-200 bg-[#f8fafb] shadow-inner">
+        <GraphCanvas nodes={nodes} edges={edges} selected={selected} onSelect={setSelected} />
       </div>
     </div>
+  );
+}
+
+export default function PlanGraphView({ plan }: Props) {
+  return (
+    <ReactFlowProvider>
+      <PlanGraphInner plan={plan} />
+    </ReactFlowProvider>
   );
 }
