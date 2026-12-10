@@ -270,17 +270,37 @@ function main() {
     byEmployee.set(row.employee_id, list);
   }
 
+  const anonymizedEmployees = rosterEmployees.map((e) => {
+    const id = String(e.id);
+    return {
+      id,
+      name: `Teammate ${id.replace(/^EMP/, "")}`,
+      department: e.department,
+      team: e.team,
+      role: e.role,
+      seniority: e.seniority,
+      location: e.location,
+      employment_type: e.employment_type,
+      weekly_capacity_hours: e.weekly_capacity_hours,
+      availability_pct: e.availability_pct,
+      status: e.status,
+      billable: e.billable,
+      skills: byEmployee.get(id) ?? [],
+    };
+  });
   const roster = {
-    source: "json",
+    source: "bundled-sample",
     skillCount,
-    employees: rosterEmployees.map((e) => ({
-      ...e,
-      skills: byEmployee.get(String(e.id)) ?? [],
-    })),
+    employees: anonymizedEmployees,
   };
-  const rosterPath = path.join(ROOT, "data", "roster.json");
-  fs.writeFileSync(rosterPath, JSON.stringify(roster));
-  console.log(`Wrote portable roster to data/roster.json (${rosterEmployees.length} employees)`);
+  const modulePath = path.join(ROOT, "lib", "roster-data.ts");
+  fs.writeFileSync(
+    modulePath,
+    `import "server-only";\n\n/** Anonymized sample org roster for server staffing match. No salary, rates, managers, dates, or real names. */\nexport const BUNDLED_ROSTER = ${JSON.stringify(roster)};\n`
+  );
+  console.log(
+    `Wrote anonymized bundled roster to lib/roster-data.ts (${anonymizedEmployees.length} employees)`
+  );
 
   db.close();
 }

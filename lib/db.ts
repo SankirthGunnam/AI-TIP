@@ -1,6 +1,5 @@
-import fs from "fs";
-import path from "path";
-import os from "os";
+import "server-only";
+import { BUNDLED_ROSTER } from "./roster-data";
 
 export type EmployeeRow = {
   id: string;
@@ -36,116 +35,11 @@ export type RosterData = {
 
 let rosterCache: RosterData | null = null;
 
-function publicEmployee(raw: Record<string, unknown>): EmployeeWithSkills {
-  const skillsRaw = Array.isArray(raw.skills) ? raw.skills : [];
-  return {
-    id: String(raw.id ?? ""),
-    name: String(raw.name ?? ""),
-    department: String(raw.department ?? ""),
-    team: String(raw.team ?? ""),
-    role: String(raw.role ?? ""),
-    seniority: String(raw.seniority ?? ""),
-    location: String(raw.location ?? ""),
-    employment_type: String(raw.employment_type ?? ""),
-    weekly_capacity_hours: Number(raw.weekly_capacity_hours ?? 40),
-    availability_pct: Number(raw.availability_pct ?? 0),
-    status: String(raw.status ?? "Active"),
-    billable: Number(raw.billable ?? 0),
-    skills: skillsRaw.map((s: any) => ({
-      skillId: String(s.skillId ?? s.skill_id ?? ""),
-      skillName: String(s.skillName ?? s.skill_name ?? ""),
-      category: String(s.category ?? s.skill_category ?? ""),
-      proficiency: Number(s.proficiency ?? 0),
-      yearsExperience: Number(s.yearsExperience ?? s.years_experience ?? 0),
-      certified: Boolean(s.certified),
-    })),
-  };
-}
-
 function loadRoster(): RosterData {
   if (rosterCache) return rosterCache;
-
-  const jsonPath = path.join(process.cwd(), "data", "roster.json");
-  if (fs.existsSync(jsonPath)) {
-    const parsed = JSON.parse(fs.readFileSync(jsonPath, "utf8")) as {
-      source?: string;
-      skillCount?: number;
-      employees?: Record<string, unknown>[];
-    };
-    rosterCache = {
-      source: parsed.source ?? "json",
-      skillCount: parsed.skillCount ?? 0,
-      // Never expose salary_band / manager_id / start_date even if present in file
-      employees: (parsed.employees ?? []).map((e) => publicEmployee(e)),
-    };
-    return rosterCache;
-  }
-
-  // Hosted/runtime FS may be read-only — copy SQLite to /tmp and open there
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const Database = require("better-sqlite3") as typeof import("better-sqlite3");
-    const src = path.join(process.cwd(), "data", "planforge.db");
-    if (!fs.existsSync(src)) {
-      throw new Error("No roster.json or planforge.db found. Run npm run db:seed.");
-    }
-    const tmp = path.join(os.tmpdir(), "ai-tip-planforge.db");
-    fs.copyFileSync(src, tmp);
-    const db = new Database(tmp, { readonly: true, fileMustExist: true });
-    const employees = db
-      .prepare(
-        `SELECT id, name, department, team, role, seniority, location, employment_type,
-                weekly_capacity_hours, availability_pct, status, billable
-         FROM employees WHERE status = 'Active' ORDER BY availability_pct DESC, name ASC`
-      )
-      .all() as EmployeeRow[];
-    const skillCount = (db.prepare(`SELECT COUNT(*) AS c FROM skills`).get() as { c: number }).c;
-    const skillRows = db
-      .prepare(
-        `SELECT es.employee_id, es.skill_id, s.name AS skill_name, s.category AS skill_category,
-                es.proficiency, es.years_experience, es.certified
-         FROM employee_skills es
-         JOIN skills s ON s.id = es.skill_id
-         ORDER BY es.proficiency DESC`
-      )
-      .all() as Array<{
-      employee_id: string;
-      skill_id: string;
-      skill_name: string;
-      skill_category: string;
-      proficiency: number;
-      years_experience: number;
-      certified: number;
-    }>;
-
-    const byEmployee = new Map<string, EmployeeWithSkills["skills"]>();
-    for (const row of skillRows) {
-      const list = byEmployee.get(row.employee_id) ?? [];
-      list.push({
-        skillId: row.skill_id,
-        skillName: row.skill_name,
-        category: row.skill_category,
-        proficiency: row.proficiency,
-        yearsExperience: row.years_experience,
-        certified: Boolean(row.certified),
-      });
-      byEmployee.set(row.employee_id, list);
-    }
-
-    rosterCache = {
-      source: "sqlite-tmp",
-      skillCount,
-      employees: employees.map((e) => ({ ...e, skills: byEmployee.get(e.id) ?? [] })),
-    };
-    db.close();
-    return rosterCache;
-  } catch (err: any) {
-    throw new Error(
-      err?.message?.includes("unable to open")
-        ? "Org roster unavailable in this environment. Rebuild with npm run db:seed (writes data/roster.json)."
-        : err?.message || "Failed to load org roster"
-    );
-  }
+  // Bundled anonymized sample only — no downloadable HR CSVs / JSON in the ship set
+  rosterCache = BUNDLED_ROSTER as RosterData;
+  return rosterCache;
 }
 
 export function listEmployees(opts?: {

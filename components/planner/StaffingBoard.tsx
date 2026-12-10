@@ -116,7 +116,7 @@ export default function StaffingBoard({ roles }: Props) {
           <UserCheck className="w-5 h-5 text-teal-600" />
           <h2 className="text-lg font-semibold text-gray-900">Org Staffing Match</h2>
           <Badge className="bg-teal-100 text-teal-700 text-xs gap-1">
-            <Database className="w-3 h-3" /> Sample org roster
+            <Database className="w-3 h-3" /> Anonymized sample roster
           </Badge>
         </div>
         <Button
@@ -132,7 +132,7 @@ export default function StaffingBoard({ roles }: Props) {
       </div>
 
       <p className="text-xs text-gray-400">
-        Matches AI-recommended roles against the AI-TIP sample employee roster (KISSS 2026 hackathon HR dataset).
+        Matches AI-recommended roles against an anonymized sample roster (roles, skills, and capacity only).
         Availability % is synthetic so you can demo hiring gaps.
       </p>
 

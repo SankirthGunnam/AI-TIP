@@ -40,7 +40,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# sqlite runtime / local seed artifact (portable roster is data/roster.json)
+# sqlite runtime / local HR seed artifacts (never ship — use bundled anonymized roster)
 *.db-shm
 *.db-wal
 data/planforge.db
+data/roster.json
+data/seed/
