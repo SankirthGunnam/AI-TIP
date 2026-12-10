@@ -21,6 +21,9 @@ import "@xyflow/react/dist/style.css";
 import { ProjectPlan, TeamRole } from "@/types/plan";
 import { cn } from "@/lib/utils";
 import { ChevronLeft, ChevronRight, Loader2, Maximize2, Minus, Plus, X } from "lucide-react";
+import TeammateProfileCard, {
+  type TeammateProfileView,
+} from "@/components/planner/TeammateProfileCard";
 
 interface Props {
   plan: ProjectPlan;
@@ -37,6 +40,7 @@ type PlanNodeData = {
   expandable?: boolean;
   expanded?: boolean;
   onToggle?: (branchId: string) => void;
+  profile?: TeammateProfileView;
 };
 
 type StaffPerson = {
@@ -46,6 +50,7 @@ type StaffPerson = {
   matchScore: number;
   availabilityPct: number;
   seniority: string;
+  profile?: TeammateProfileView;
 };
 
 type StaffGap = { roleTitle: string; gap: number };
@@ -81,6 +86,7 @@ type LeafItem = {
   subtitle?: string;
   kind: PlanNodeKind;
   detail?: string;
+  profile?: TeammateProfileView;
 };
 
 type BranchDef = {
@@ -209,6 +215,9 @@ function buildStaffItems(staff: MatchPayload | null, loading: boolean, error: st
     subtitle: `${p.roleTitle} · ${p.matchScore}%`,
     kind: "staff" as const,
     detail: `${p.seniority} · ${p.availabilityPct}% available · matched to ${p.roleTitle}`,
+    profile: p.profile
+      ? { ...p.profile, matchScore: p.matchScore, matchedForRole: p.roleTitle }
+      : undefined,
   }));
 
   const gaps = staff.gaps.slice(0, Math.max(0, 10 - people.length)).map((g) => ({
@@ -391,6 +400,7 @@ function buildMindMap(
               subtitle: item.subtitle,
               kind: item.kind,
               detail: item.detail,
+              profile: item.profile,
             },
             sourcePosition: Position.Right,
             targetPosition: Position.Left,
@@ -433,6 +443,7 @@ function buildMindMap(
               subtitle: item.subtitle,
               kind: item.kind,
               detail: item.detail,
+              profile: item.profile,
             },
             sourcePosition: Position.Right,
             targetPosition: Position.Left,
@@ -481,6 +492,7 @@ async function fetchStaffMatch(roles: TeamRole[]): Promise<MatchPayload> {
         matchScore: person.matchScore,
         availabilityPct: person.availabilityPct,
         seniority: person.seniority,
+        profile: person.profile,
       });
     }
     if (m.gap > 0) gaps.push({ roleTitle: m.roleTitle, gap: m.gap });
@@ -707,7 +719,9 @@ function PlanGraphInner({ plan }: Props) {
         </div>
       </div>
 
-      {selected && (
+      {selected?.profile ? (
+        <TeammateProfileCard profile={selected.profile} onClose={() => setSelected(null)} />
+      ) : selected ? (
         <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -730,7 +744,7 @@ function PlanGraphInner({ plan }: Props) {
             </button>
           </div>
         </div>
-      )}
+      ) : null}
 
       <div className="relative h-[min(62vh,560px)] w-full overflow-hidden rounded-2xl border border-slate-200 bg-[#f8fafb] shadow-inner lg:h-[min(68vh,640px)]">
         <GraphCanvas nodes={nodes} edges={edges} onSelect={setSelected} />

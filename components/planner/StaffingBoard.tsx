@@ -16,6 +16,9 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import TeammateProfileCard, {
+  type TeammateProfileView,
+} from "@/components/planner/TeammateProfileCard";
 
 type MatchResult = {
   roleTitle: string;
@@ -32,6 +35,7 @@ type MatchResult = {
     matchScore: number;
     matchedSkills: string[];
     missingSkills: string[];
+    profile?: TeammateProfileView;
   }>;
 };
 
@@ -68,6 +72,7 @@ export default function StaffingBoard({ roles }: Props) {
   } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [selected, setSelected] = useState<TeammateProfileView | null>(null);
 
   const runMatch = async () => {
     setLoading(true);
@@ -178,6 +183,10 @@ export default function StaffingBoard({ roles }: Props) {
         </div>
       )}
 
+      {selected && (
+        <TeammateProfileCard profile={selected} onClose={() => setSelected(null)} />
+      )}
+
       {data && (
         <>
           <div className="flex flex-wrap gap-2">
@@ -219,56 +228,76 @@ export default function StaffingBoard({ roles }: Props) {
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {m.matched.map((person) => (
-                        <div
+                        <button
+                          type="button"
                           key={person.employeeId}
-                          className="border border-gray-100 rounded-lg p-3 bg-gray-50/60"
+                          onClick={() =>
+                            person.profile &&
+                            setSelected({
+                              ...person.profile,
+                              matchScore: person.matchScore,
+                              matchedForRole: m.roleTitle,
+                            })
+                          }
+                          className="border border-gray-100 rounded-lg p-3 bg-gray-50/60 text-left transition hover:border-teal-200 hover:bg-teal-50/40"
                         >
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <p className="font-medium text-sm text-gray-900">{person.name}</p>
-                              <p className="text-xs text-gray-500">
-                                {person.role} · {person.seniority}
-                              </p>
-                            </div>
-                            <Badge className="bg-teal-100 text-teal-700 text-xs shrink-0">
-                              {person.matchScore}% match
-                            </Badge>
-                          </div>
-                          <div className="mt-2 flex items-center gap-3 text-xs text-gray-500">
-                            <span className="inline-flex items-center gap-1">
-                              <MapPin className="w-3 h-3" /> {person.location}
-                            </span>
-                            <span
-                              className={cn(
-                                "font-medium",
-                                person.availabilityPct >= 50
-                                  ? "text-green-600"
-                                  : person.availabilityPct >= 25
-                                    ? "text-yellow-700"
-                                    : "text-orange-600"
-                              )}
-                            >
-                              {person.availabilityPct}% free
-                            </span>
-                          </div>
-                          {person.matchedSkills.length > 0 && (
-                            <div className="mt-2 flex flex-wrap gap-1">
-                              {person.matchedSkills.slice(0, 4).map((s) => (
-                                <span
-                                  key={s}
-                                  className="text-[10px] bg-green-50 text-green-700 border border-green-100 px-1.5 py-0.5 rounded"
-                                >
-                                  {s}
+                          <div className="flex items-start gap-2">
+                            {person.profile?.photoUrl ? (
+                              <img
+                                src={person.profile.photoUrl}
+                                alt=""
+                                className="h-10 w-10 rounded-xl bg-teal-50 object-cover ring-1 ring-teal-100"
+                              />
+                            ) : null}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <div>
+                                  <p className="font-medium text-sm text-gray-900">{person.name}</p>
+                                  <p className="text-xs text-gray-500">
+                                    {person.role} · {person.seniority}
+                                  </p>
+                                </div>
+                                <Badge className="bg-teal-100 text-teal-700 text-xs shrink-0">
+                                  {person.matchScore}% match
+                                </Badge>
+                              </div>
+                              <div className="mt-2 flex items-center gap-3 text-xs text-gray-500">
+                                <span className="inline-flex items-center gap-1">
+                                  <MapPin className="w-3 h-3" /> {person.location}
                                 </span>
-                              ))}
+                                <span
+                                  className={cn(
+                                    "font-medium",
+                                    person.availabilityPct >= 50
+                                      ? "text-green-600"
+                                      : person.availabilityPct >= 25
+                                        ? "text-yellow-700"
+                                        : "text-orange-600"
+                                  )}
+                                >
+                                  {person.availabilityPct}% free
+                                </span>
+                              </div>
+                              {person.matchedSkills.length > 0 && (
+                                <div className="mt-2 flex flex-wrap gap-1">
+                                  {person.matchedSkills.slice(0, 4).map((s) => (
+                                    <span
+                                      key={s}
+                                      className="text-[10px] bg-green-50 text-green-700 border border-green-100 px-1.5 py-0.5 rounded"
+                                    >
+                                      {s}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                              {person.missingSkills.length > 0 && (
+                                <p className="mt-1 text-[10px] text-orange-600">
+                                  Missing: {person.missingSkills.slice(0, 3).join(", ")}
+                                </p>
+                              )}
                             </div>
-                          )}
-                          {person.missingSkills.length > 0 && (
-                            <p className="mt-1 text-[10px] text-orange-600">
-                              Missing: {person.missingSkills.slice(0, 3).join(", ")}
-                            </p>
-                          )}
-                        </div>
+                          </div>
+                        </button>
                       ))}
                     </div>
                   )}

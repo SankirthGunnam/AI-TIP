@@ -1,5 +1,8 @@
 import "server-only";
 import { BUNDLED_ROSTER } from "./roster-data";
+import { buildTeammateProfile, type TeammateProfile } from "./teammate-profile";
+
+export type { TeammateProfile };
 
 export type EmployeeRow = {
   id: string;
@@ -121,6 +124,7 @@ export type StaffMatch = {
     matchScore: number;
     matchedSkills: string[];
     missingSkills: string[];
+    profile: TeammateProfile;
   }>;
   gap: number;
   status: "filled" | "partial" | "unfilled";
@@ -176,9 +180,8 @@ function seniorityFit(required: string | undefined, actual: string): number {
 }
 
 export function matchStaffToRoles(requirements: RoleRequirement[]): StaffMatch[] {
-  const withSkills = loadRoster().employees.filter(
-    (e) => e.status === "Active" && e.availability_pct >= 15
-  );
+  const roster = loadRoster().employees;
+  const withSkills = roster.filter((e) => e.status === "Active" && e.availability_pct >= 15);
   const used = new Set<string>();
 
   return requirements.map((req) => {
@@ -217,6 +220,7 @@ export function matchStaffToRoles(requirements: RoleRequirement[]): StaffMatch[]
       matchScore: Math.round(s.matchScore * 100),
       matchedSkills: s.matchedSkills,
       missingSkills: s.missingSkills,
+      profile: buildTeammateProfile(s.employee, roster),
     }));
 
     const gap = Math.max(0, req.count - matched.length);
@@ -228,4 +232,11 @@ export function matchStaffToRoles(requirements: RoleRequirement[]): StaffMatch[]
       status: gap === 0 ? "filled" : matched.length > 0 ? "partial" : "unfilled",
     };
   });
+}
+
+export function getTeammateProfile(employeeId: string): TeammateProfile | null {
+  const roster = loadRoster().employees;
+  const employee = roster.find((e) => e.id === employeeId);
+  if (!employee) return null;
+  return buildTeammateProfile(employee, roster);
 }
