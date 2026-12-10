@@ -18,12 +18,14 @@ import {
   ReactFlowProvider,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { ProjectPlan, TeamRole } from "@/types/plan";
+import { ProjectPlan } from "@/types/plan";
 import { cn } from "@/lib/utils";
-import { ChevronLeft, ChevronRight, Loader2, Maximize2, Minus, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, Maximize2, Minus, Plus, RefreshCw } from "lucide-react";
 import TeammateProfileCard, {
   type TeammateProfileView,
 } from "@/components/planner/TeammateProfileCard";
+import { useStaffMatch } from "@/hooks/useStaffMatch";
+import type { StaffMatchResponse } from "@/lib/staff-match-store";
 
 interface Props {
   plan: ProjectPlan;
@@ -196,7 +198,15 @@ function buildStaffItems(staff: MatchPayload | null, loading: boolean, error: st
     return [{ id: "staff-error", label: "Staff match failed", subtitle: error.slice(0, 40), kind: "gap" }];
   }
   if (!staff) {
-    return [{ id: "staff-empty", label: "No staff yet", subtitle: "Waiting for match", kind: "gap" }];
+    return [
+      {
+        id: "staff-empty",
+        label: "Roster not matched",
+        subtitle: "Click Match roster",
+        kind: "gap",
+        detail: "Open Staff and click Match Roster, or use Match roster in this header.",
+      },
+    ];
   }
 
   const byRole = new Map<string, StaffPerson[]>();
@@ -465,21 +475,8 @@ function buildMindMap(
   return { nodes, edges };
 }
 
-async function fetchStaffMatch(roles: TeamRole[]): Promise<MatchPayload> {
-  const res = await fetch("/api/match-staff", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      roles: roles.map((r) => ({
-        title: r.title,
-        count: r.count,
-        level: r.level,
-        skills: r.skills,
-      })),
-    }),
-  });
-  const json = await res.json();
-  if (!res.ok) throw new Error(json.error || "Match failed");
+function toMatchPayload(json: StaffMatchResponse | null): MatchPayload | null {
+  if (!json) return null;
 
   const people: StaffPerson[] = [];
   const gaps: StaffGap[] = [];
@@ -662,9 +659,14 @@ function GraphCanvas({
 }
 
 function PlanGraphInner({ plan }: Props) {
-  const [staff, setStaff] = useState<MatchPayload | null>(null);
-  const [staffLoading, setStaffLoading] = useState(true);
-  const [staffError, setStaffError] = useState("");
+  const {
+    data: staffResponse,
+    loading: staffLoading,
+    error: staffError,
+    rematch,
+    hasMatch,
+  } = useStaffMatch(plan.teamRoles);
+  const staff = useMemo(() => toMatchPayload(staffResponse), [staffResponse]);
   const [hovered, setHovered] = useState<PlanNodeData | null>(null);
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // FreeRTOS-style: start with one branch open so the map stays readable
@@ -698,25 +700,6 @@ function PlanGraphInner({ plan }: Props) {
       if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
     };
   }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    setStaffLoading(true);
-    setStaffError("");
-    fetchStaffMatch(plan.teamRoles)
-      .then((payload) => {
-        if (!cancelled) setStaff(payload);
-      })
-      .catch((err: Error) => {
-        if (!cancelled) setStaffError(err.message || "Match failed");
-      })
-      .finally(() => {
-        if (!cancelled) setStaffLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [plan.teamRoles]);
 
   const branches = useMemo(
     () => buildBranches(plan, staff, staffLoading, staffError),
@@ -769,6 +752,19 @@ function PlanGraphInner({ plan }: Props) {
             className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
           >
             Collapse all
+          </button>
+          <button
+            type="button"
+            onClick={() => void rematch()}
+            disabled={staffLoading || plan.teamRoles.length === 0}
+            className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+          >
+            {staffLoading ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : (
+              <RefreshCw className="h-3 w-3" />
+            )}
+            {hasMatch ? "Re-match roster" : "Match roster"}
           </button>
           <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-slate-500">
             <span className="rounded-md bg-teal-50 px-2 py-1 text-teal-800">Roles</span>

@@ -10,6 +10,7 @@ import PhasesBoard from "@/components/planner/PhasesBoard";
 import SkillsBoard from "@/components/planner/SkillsBoard";
 import StaffingBoard from "@/components/planner/StaffingBoard";
 import { cn } from "@/lib/utils";
+import { clearStaffMatchCache } from "@/lib/staff-match-store";
 
 type StudioTab = "mindmap" | "team" | "staff" | "tech" | "phases" | "skills";
 
@@ -25,7 +26,10 @@ export default function StudioPane({ plan: incoming, loading, onRegenerate }: Pr
 
   useEffect(() => {
     setPlan(incoming);
-    if (incoming) setTab("mindmap");
+    if (incoming) {
+      clearStaffMatchCache();
+      setTab("mindmap");
+    }
   }, [incoming]);
 
   const tabs: Array<{ id: StudioTab; label: string; icon?: boolean }> = [

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -19,38 +19,7 @@ import { cn } from "@/lib/utils";
 import TeammateProfileCard, {
   type TeammateProfileView,
 } from "@/components/planner/TeammateProfileCard";
-
-type MatchResult = {
-  roleTitle: string;
-  needed: number;
-  gap: number;
-  status: "filled" | "partial" | "unfilled";
-  matched: Array<{
-    employeeId: string;
-    name: string;
-    role: string;
-    seniority: string;
-    location: string;
-    availabilityPct: number;
-    matchScore: number;
-    matchedSkills: string[];
-    missingSkills: string[];
-    profile?: TeammateProfileView;
-  }>;
-};
-
-type MatchResponse = {
-  summary: {
-    rolesRequested: number;
-    filled: number;
-    partial: number;
-    unfilled: number;
-    totalNeeded: number;
-    totalMatched: number;
-    hiringGap: number;
-  };
-  matches: MatchResult[];
-};
+import { useStaffMatch } from "@/hooks/useStaffMatch";
 
 interface Props {
   roles: TeamRole[];
@@ -63,56 +32,8 @@ const STATUS_STYLE = {
 };
 
 export default function StaffingBoard({ roles }: Props) {
-  const [data, setData] = useState<MatchResponse | null>(null);
-  const [orgStats, setOrgStats] = useState<{
-    total_employees: number;
-    mostly_available: number;
-    avg_availability: number;
-    skill_count: number;
-  } | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const { data, loading, error, orgStats, rematch, hasMatch } = useStaffMatch(roles);
   const [selected, setSelected] = useState<TeammateProfileView | null>(null);
-
-  const runMatch = async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const res = await fetch("/api/match-staff", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          roles: roles.map((r) => ({
-            title: r.title,
-            count: r.count,
-            level: r.level,
-            skills: r.skills,
-          })),
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Match failed");
-      setData(json);
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetch("/api/employees?stats=1")
-      .then((r) => r.json())
-      .then((j) => {
-        if (!j.error) setOrgStats(j);
-      })
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    if (roles.length > 0) runMatch();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roles]);
 
   return (
     <div className="space-y-4">
@@ -125,20 +46,20 @@ export default function StaffingBoard({ roles }: Props) {
           </Badge>
         </div>
         <Button
-          onClick={runMatch}
+          onClick={() => void rematch()}
           variant="outline"
           size="sm"
           className="gap-1.5 text-xs h-8"
-          disabled={loading}
+          disabled={loading || roles.length === 0}
         >
           {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-          Re-match Roster
+          {hasMatch ? "Re-match Roster" : "Match Roster"}
         </Button>
       </div>
 
       <p className="text-xs text-gray-400">
         Matches AI-recommended roles against an anonymized sample roster (roles, skills, and capacity only).
-        Availability % is synthetic so you can demo hiring gaps.
+        Results stay cached when you leave this tab — click Re-match Roster to run again.
       </p>
 
       {orgStats && (
@@ -180,6 +101,28 @@ export default function StaffingBoard({ roles }: Props) {
       {loading && !data && (
         <div className="flex items-center justify-center py-12 text-gray-500 gap-2">
           <Loader2 className="w-5 h-5 animate-spin" /> Matching against org roster...
+        </div>
+      )}
+
+      {!loading && !data && (
+        <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-10 text-center">
+          <UserCheck className="mx-auto h-8 w-8 text-teal-600" />
+          <p className="mt-3 font-heading text-sm font-semibold text-slate-900">
+            Roster match not run yet
+          </p>
+          <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500">
+            Click Match Roster to score the anonymized sample org against this plan’s roles. It will not
+            re-run when you switch tabs.
+          </p>
+          <Button
+            onClick={() => void rematch()}
+            size="sm"
+            className="mt-4 gap-1.5 bg-teal-700 text-xs hover:bg-teal-800"
+            disabled={roles.length === 0}
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Match Roster
+          </Button>
         </div>
       )}
 
