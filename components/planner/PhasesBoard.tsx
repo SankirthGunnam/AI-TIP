@@ -52,28 +52,28 @@ function EditableText({ value, onChange, className }: { value: string; onChange:
   );
 }
 
-function PhaseCard({ phase, totalWeeks, onUpdate, onDelete }: {
+function PhaseCard({ phase, order, onUpdate, onDelete }: {
   phase: ProjectPhase;
-  totalWeeks: number;
+  order: number;
   onUpdate: (p: ProjectPhase) => void;
   onDelete: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: phase.id });
-  const widthPct = Math.max(10, (phase.durationWeeks / totalWeeks) * 100);
 
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
     opacity: isDragging ? 0.6 : 1,
-    width: `${widthPct}%`,
-    minWidth: "160px",
+    flex: `${Math.max(phase.durationWeeks, 1)} 1 0%`,
+    minWidth: "11.5rem",
+    backgroundColor: phase.color,
   };
 
   return (
     <div
       ref={setNodeRef}
-      style={{ ...style, backgroundColor: phase.color }}
-      className="relative rounded-xl p-4 text-white shadow-md group/phase flex-shrink-0"
+      style={style}
+      className="relative rounded-xl p-4 text-white shadow-md group/phase"
     >
       <div
         {...attributes}
@@ -83,7 +83,10 @@ function PhaseCard({ phase, totalWeeks, onUpdate, onDelete }: {
         <GripVertical className="w-4 h-4" />
       </div>
 
-      <div className="ml-4">
+      <div className="ml-4 pr-4">
+        <div className="text-[10px] uppercase tracking-wide text-white/60 mb-0.5">
+          Phase {order}
+        </div>
         <div className="font-semibold text-sm">
           <EditableText value={phase.name} onChange={(v) => onUpdate({ ...phase, name: v })} />
         </div>
@@ -157,10 +160,10 @@ export default function PhasesBoard({ phases, onChange }: Props) {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2">
           <Calendar className="w-5 h-5 text-pink-600" />
-          <h2 className="text-lg font-semibold text-gray-900">Project Phases</h2>
+          <h2 className="text-lg font-semibold text-slate-900">Project Phases</h2>
           <Badge className="bg-pink-100 text-pink-700 text-xs">{totalWeeks} weeks total</Badge>
         </div>
         <Button onClick={addPhase} variant="outline" size="sm" className="gap-1 text-xs h-8">
@@ -168,18 +171,18 @@ export default function PhasesBoard({ phases, onChange }: Props) {
         </Button>
       </div>
 
-      <p className="text-xs text-gray-400">Drag to reorder phases • Click name to rename • Use +/− to adjust duration</p>
+      <p className="text-xs text-slate-400">Drag to reorder phases • Click name to rename • Use +/− to adjust duration</p>
 
-      {/* Timeline bar */}
-      <div className="bg-gray-100 rounded-lg p-1 overflow-x-auto">
+      {/* One timeline row — single horizontal scroll only when phases overflow */}
+      <div className="rounded-xl bg-slate-100/80 p-2 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext items={phases.map((p) => p.id)} strategy={horizontalListSortingStrategy}>
-            <div className="flex gap-2 min-w-max p-1">
-              {phases.map((phase) => (
+            <div className="flex w-full min-w-0 gap-2">
+              {phases.map((phase, index) => (
                 <PhaseCard
                   key={phase.id}
                   phase={phase}
-                  totalWeeks={totalWeeks}
+                  order={index + 1}
                   onUpdate={(updated) => onChange(phases.map((p) => p.id === updated.id ? updated : p))}
                   onDelete={() => onChange(phases.filter((p) => p.id !== phase.id).map((p, i) => ({ ...p, order: i + 1 })))}
                 />
@@ -187,16 +190,6 @@ export default function PhasesBoard({ phases, onChange }: Props) {
             </div>
           </SortableContext>
         </DndContext>
-      </div>
-
-      {/* Timeline ruler */}
-      <div className="flex gap-1 items-center text-xs text-gray-400 px-1 overflow-x-auto">
-        {phases.map((p, i) => (
-          <div key={p.id} className="flex items-center gap-1 shrink-0" style={{ width: `${Math.max(10, (p.durationWeeks / totalWeeks) * 100)}%`, minWidth: "160px" }}>
-            <span className="truncate">{i + 1}. {p.name}</span>
-            <span className="text-gray-300 shrink-0">({p.durationWeeks}w)</span>
-          </div>
-        ))}
       </div>
     </div>
   );
