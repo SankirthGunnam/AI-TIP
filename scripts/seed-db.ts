@@ -229,8 +229,13 @@ function main() {
   );
 
   // Portable JSON roster for hosted environments where native SQLite may fail
+  // Omit salary_band / manager_id / start_date from the shipped portable roster
   const rosterEmployees = db
-    .prepare(`SELECT * FROM employees WHERE status = 'Active' ORDER BY availability_pct DESC, name ASC`)
+    .prepare(
+      `SELECT id, name, department, team, role, seniority, location, employment_type,
+              weekly_capacity_hours, availability_pct, status, billable
+       FROM employees WHERE status = 'Active' ORDER BY availability_pct DESC, name ASC`
+    )
     .all() as Array<Record<string, unknown>>;
   const skillCount = (db.prepare(`SELECT COUNT(*) AS c FROM skills`).get() as { c: number }).c;
   const skillRows = db

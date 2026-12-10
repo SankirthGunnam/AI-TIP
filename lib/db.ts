@@ -36,12 +36,48 @@ export type RosterData = {
 
 let rosterCache: RosterData | null = null;
 
+function publicEmployee(raw: Record<string, unknown>): EmployeeWithSkills {
+  const skillsRaw = Array.isArray(raw.skills) ? raw.skills : [];
+  return {
+    id: String(raw.id ?? ""),
+    name: String(raw.name ?? ""),
+    department: String(raw.department ?? ""),
+    team: String(raw.team ?? ""),
+    role: String(raw.role ?? ""),
+    seniority: String(raw.seniority ?? ""),
+    location: String(raw.location ?? ""),
+    employment_type: String(raw.employment_type ?? ""),
+    weekly_capacity_hours: Number(raw.weekly_capacity_hours ?? 40),
+    availability_pct: Number(raw.availability_pct ?? 0),
+    status: String(raw.status ?? "Active"),
+    billable: Number(raw.billable ?? 0),
+    skills: skillsRaw.map((s: any) => ({
+      skillId: String(s.skillId ?? s.skill_id ?? ""),
+      skillName: String(s.skillName ?? s.skill_name ?? ""),
+      category: String(s.category ?? s.skill_category ?? ""),
+      proficiency: Number(s.proficiency ?? 0),
+      yearsExperience: Number(s.yearsExperience ?? s.years_experience ?? 0),
+      certified: Boolean(s.certified),
+    })),
+  };
+}
+
 function loadRoster(): RosterData {
   if (rosterCache) return rosterCache;
 
   const jsonPath = path.join(process.cwd(), "data", "roster.json");
   if (fs.existsSync(jsonPath)) {
-    rosterCache = JSON.parse(fs.readFileSync(jsonPath, "utf8")) as RosterData;
+    const parsed = JSON.parse(fs.readFileSync(jsonPath, "utf8")) as {
+      source?: string;
+      skillCount?: number;
+      employees?: Record<string, unknown>[];
+    };
+    rosterCache = {
+      source: parsed.source ?? "json",
+      skillCount: parsed.skillCount ?? 0,
+      // Never expose salary_band / manager_id / start_date even if present in file
+      employees: (parsed.employees ?? []).map((e) => publicEmployee(e)),
+    };
     return rosterCache;
   }
 
@@ -57,7 +93,11 @@ function loadRoster(): RosterData {
     fs.copyFileSync(src, tmp);
     const db = new Database(tmp, { readonly: true, fileMustExist: true });
     const employees = db
-      .prepare(`SELECT * FROM employees WHERE status = 'Active' ORDER BY availability_pct DESC, name ASC`)
+      .prepare(
+        `SELECT id, name, department, team, role, seniority, location, employment_type,
+                weekly_capacity_hours, availability_pct, status, billable
+         FROM employees WHERE status = 'Active' ORDER BY availability_pct DESC, name ASC`
+      )
       .all() as EmployeeRow[];
     const skillCount = (db.prepare(`SELECT COUNT(*) AS c FROM skills`).get() as { c: number }).c;
     const skillRows = db
@@ -115,7 +155,7 @@ export function listEmployees(opts?: {
   limit?: number;
 }): EmployeeWithSkills[] {
   const { employees } = loadRoster();
-  const limit = opts?.limit ?? 100;
+  const limit = Math.min(50, Math.max(1, opts?.limit ?? 50));
   const q = opts?.q?.toLowerCase();
   const role = opts?.role?.toLowerCase();
 

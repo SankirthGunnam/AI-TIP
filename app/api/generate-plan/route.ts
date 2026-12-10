@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import OpenAI from "openai";
 import { ProjectInput, ProjectPlan } from "@/types/plan";
+import { allowPlanGeneration, privateJsonHeaders, requireAppCaller } from "@/lib/api-auth";
 
 const PHASE_COLORS = ["#6366f1", "#8b5cf6", "#ec4899", "#f97316", "#10b981", "#3b82f6"];
 
@@ -82,9 +83,21 @@ function clip(value: unknown, max: number) {
 }
 
 export async function POST(req: NextRequest) {
-  const fetchSite = req.headers.get("sec-fetch-site");
-  if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const identity = await requireAppCaller(req);
+  if (identity instanceof NextResponse) return identity;
+
+  const quota = allowPlanGeneration(identity.sub, 8);
+  if (!quota.ok) {
+    return NextResponse.json(
+      { error: "Plan generation rate limit reached. Try again later." },
+      {
+        status: 429,
+        headers: {
+          ...privateJsonHeaders,
+          "Retry-After": String(quota.retryAfterSec),
+        },
+      }
+    );
   }
 
   try {
@@ -108,7 +121,7 @@ export async function POST(req: NextRequest) {
 
     // If no API key, return a mock plan for demo
     if (!apiKey) {
-      return NextResponse.json(getMockPlan(input));
+      return NextResponse.json(getMockPlan(input), { headers: privateJsonHeaders });
     }
 
     const openai = new OpenAI({ apiKey });
@@ -135,7 +148,6 @@ export async function POST(req: NextRequest) {
     try {
       parsed = JSON.parse(rawContent);
     } catch {
-      // Try to extract JSON from the response
       const match = rawContent.match(/\{[\s\S]*\}/);
       if (match) {
         parsed = JSON.parse(match[0]);
@@ -168,10 +180,13 @@ export async function POST(req: NextRequest) {
       })),
     };
 
-    return NextResponse.json(plan);
+    return NextResponse.json(plan, { headers: privateJsonHeaders });
   } catch (err: any) {
-    console.error("Generate plan error:", err);
-    return NextResponse.json({ error: err.message || "Failed to generate plan" }, { status: 500 });
+    console.error("Generate plan error:", err?.message || "unknown");
+    return NextResponse.json(
+      { error: err.message || "Failed to generate plan" },
+      { status: 500, headers: privateJsonHeaders }
+    );
   }
 }
 
