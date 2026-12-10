@@ -41,14 +41,13 @@ export default function StudioPane({ plan: incoming, loading, onRegenerate }: Pr
     <div className="flex h-full min-h-0 flex-col bg-white">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 px-4 py-3">
         <div>
-          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-slate-400">Studio</p>
           <h2 className="font-heading text-base font-semibold text-slate-900">
             {plan?.projectName ?? "Plan canvas"}
           </h2>
           <p className="text-xs text-slate-500">
             {plan
               ? "Mind map and editable widgets"
-              : "Widgets appear here after you create a plan in chat"}
+              : "Your plan appears here after you create one in chat"}
           </p>
         </div>
         {plan && (

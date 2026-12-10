@@ -4,7 +4,6 @@ import { useMemo, useCallback, useEffect, useState, type MouseEvent } from "reac
 import {
   ReactFlow,
   Background,
-  Controls,
   MiniMap,
   Handle,
   Position,
@@ -21,7 +20,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { ProjectPlan, TeamRole } from "@/types/plan";
 import { cn } from "@/lib/utils";
-import { ChevronLeft, ChevronRight, Loader2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, Maximize2, Minus, Plus, X } from "lucide-react";
 
 interface Props {
   plan: ProjectPlan;
@@ -500,15 +499,45 @@ async function fetchStaffMatch(roles: TeamRole[]): Promise<MatchPayload> {
   };
 }
 
+function GraphZoomToolbar() {
+  const { zoomIn, zoomOut, fitView } = useReactFlow();
+  return (
+    <div className="pointer-events-auto absolute bottom-3 left-3 z-30 flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-md">
+      <button
+        type="button"
+        onClick={() => zoomIn({ duration: 200 })}
+        className="flex h-9 w-9 items-center justify-center text-slate-700 hover:bg-slate-50"
+        aria-label="Zoom in"
+      >
+        <Plus className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        onClick={() => zoomOut({ duration: 200 })}
+        className="flex h-9 w-9 items-center justify-center border-t border-slate-100 text-slate-700 hover:bg-slate-50"
+        aria-label="Zoom out"
+      >
+        <Minus className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        onClick={() => fitView({ padding: 0.12, duration: 280, maxZoom: 1.05 })}
+        className="flex h-9 w-9 items-center justify-center border-t border-slate-100 text-slate-700 hover:bg-slate-50"
+        aria-label="Fit view"
+      >
+        <Maximize2 className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  );
+}
+
 function GraphCanvas({
   nodes,
   edges,
-  selected,
   onSelect,
 }: {
   nodes: Node[];
   edges: Edge[];
-  selected: PlanNodeData | null;
   onSelect: (data: PlanNodeData | null) => void;
 }) {
   const { fitView } = useReactFlow();
@@ -532,7 +561,7 @@ function GraphCanvas({
   );
 
   return (
-    <>
+    <div className="relative h-full w-full">
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -554,9 +583,8 @@ function GraphCanvas({
         defaultEdgeOptions={{ type: "mind" }}
       >
         <Background gap={22} size={1} color="#e2e8f0" />
-        <Controls showInteractive className="!bg-white !border-slate-200 !shadow-sm" />
         <MiniMap
-          className="!bg-white !border-slate-200"
+          className="!bottom-3 !right-3 !m-0 !h-24 !w-36 !rounded-xl !border !border-slate-200 !bg-white !shadow-md"
           pannable
           zoomable
           nodeColor={(n) => {
@@ -573,32 +601,8 @@ function GraphCanvas({
           }}
         />
       </ReactFlow>
-
-      {selected && (
-        <div className="pointer-events-auto absolute right-3 top-3 z-10 w-[min(100%-1.5rem,20rem)] rounded-xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                {selected.kind}
-              </p>
-              <h3 className="truncate font-heading text-sm font-semibold text-slate-900">{selected.label}</h3>
-              {selected.subtitle && <p className="mt-0.5 truncate text-xs text-slate-500">{selected.subtitle}</p>}
-              {selected.detail && (
-                <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-slate-700">{selected.detail}</p>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => onSelect(null)}
-              className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              aria-label="Close"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      )}
-    </>
+      <GraphZoomToolbar />
+    </div>
   );
 }
 
@@ -703,8 +707,33 @@ function PlanGraphInner({ plan }: Props) {
         </div>
       </div>
 
-      <div className="relative h-[min(70vh,640px)] w-full overflow-hidden rounded-2xl border border-slate-200 bg-[#f8fafb] shadow-inner lg:h-[min(76vh,720px)]">
-        <GraphCanvas nodes={nodes} edges={edges} selected={selected} onSelect={setSelected} />
+      {selected && (
+        <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                {selected.kind}
+              </p>
+              <h3 className="font-heading text-sm font-semibold text-slate-900">{selected.label}</h3>
+              {selected.subtitle && <p className="mt-0.5 text-xs text-slate-500">{selected.subtitle}</p>}
+              {selected.detail && (
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-700">{selected.detail}</p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelected(null)}
+              className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              aria-label="Close"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="relative h-[min(62vh,560px)] w-full overflow-hidden rounded-2xl border border-slate-200 bg-[#f8fafb] shadow-inner lg:h-[min(68vh,640px)]">
+        <GraphCanvas nodes={nodes} edges={edges} onSelect={setSelected} />
       </div>
     </div>
   );
