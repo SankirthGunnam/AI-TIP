@@ -18,9 +18,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AI-TIP — AI Team & Project Planner",
+  title: "AI-TIP — AI Talent Intelligence Platform",
   description:
-    "AI-TIP helps managers and leads plan team structure, tech stack, and project phases for new projects.",
+    "AI-TIP (AI Talent Intelligence Platform) helps managers and leads plan team structure, tech stack, and project phases for new projects.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

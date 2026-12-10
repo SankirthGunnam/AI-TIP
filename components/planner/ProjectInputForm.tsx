@@ -77,6 +77,9 @@ export default function ProjectInputForm({ onSubmit, loading }: Props) {
         <p className="font-heading text-4xl font-semibold tracking-tight text-slate-900 sm:text-5xl">
           AI-TIP
         </p>
+        <p className="text-sm font-medium tracking-wide text-teal-800 sm:text-base">
+          AI Talent Intelligence Platform
+        </p>
         <h1 className="font-heading text-xl font-medium text-slate-700 sm:text-2xl">
           Plan your next project in minutes
         </h1>

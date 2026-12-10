@@ -1,6 +1,6 @@
-# AI-TIP — AI Team & Project Planner
+# AI-TIP — AI Talent Intelligence Platform
 
-An AI-powered project planning tool for engineering managers and leads. Enter a new project's details and get an instant, fully editable plan covering team structure, tech stack, project phases, and skill requirements — then match that plan against a local **SQLite org roster**.
+An AI-powered talent and project planning tool for engineering managers and leads. Enter a new project's details and get an instant, fully editable plan covering team structure, tech stack, project phases, and skill requirements — then match that plan against a local org roster.
 
 ## Features
 
