@@ -20,6 +20,7 @@ export default function HomePage() {
   const [loading, setLoading] = useState(false);
   const [mobilePane, setMobilePane] = useState<MobilePane>("chat");
   const [chatResetKey, setChatResetKey] = useState(0);
+  const [reviseRequestId, setReviseRequestId] = useState(0);
   const [recentProjects, setRecentProjects] = useState<RecentProject[]>([]);
 
   useEffect(() => {
@@ -46,8 +47,9 @@ export default function HomePage() {
     }
   };
 
-  const handleRegenerate = () => {
-    if (input) void handleGenerate(input);
+  const openReviseBrief = () => {
+    setMobilePane("chat");
+    setReviseRequestId((n) => n + 1);
   };
 
   const goHome = () => {
@@ -56,6 +58,7 @@ export default function HomePage() {
     setLoading(false);
     setMobilePane("chat");
     setChatResetKey((k) => k + 1);
+    setReviseRequestId(0);
   };
 
   const openRecent = (project: RecentProject) => {
@@ -63,6 +66,7 @@ export default function HomePage() {
     setInput(project.input);
     setMobilePane("plan");
     setChatResetKey((k) => k + 1);
+    setReviseRequestId(0);
   };
 
   const notebookTitle = plan?.projectName ?? input?.name ?? "New plan";
@@ -138,6 +142,8 @@ export default function HomePage() {
             onGenerate={handleGenerate}
             notebookTitle={notebookTitle}
             onNewPlan={goHome}
+            currentInput={input}
+            reviseRequestId={reviseRequestId}
           />
         </section>
 
@@ -150,7 +156,7 @@ export default function HomePage() {
           <StudioPane
             plan={plan}
             loading={loading}
-            onRegenerate={handleRegenerate}
+            onReviseBrief={openReviseBrief}
             recentProjects={recentProjects}
             onOpenRecent={openRecent}
             onRecentChanged={setRecentProjects}

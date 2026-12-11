@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2, Sparkles, Wand2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -75,12 +75,29 @@ interface Props {
   onSubmit: (input: ProjectInput) => Promise<void>;
   onCancel?: () => void;
   className?: string;
+  /** Prefill when revising an existing plan brief. */
+  initial?: ProjectInput | null;
+  mode?: "create" | "revise";
 }
 
-export default function PlanBriefTemplate({ loading, onSubmit, onCancel, className }: Props) {
-  const [form, setForm] = useState<ProjectInput>(emptyForm);
+export default function PlanBriefTemplate({
+  loading,
+  onSubmit,
+  onCancel,
+  className,
+  initial,
+  mode = "create",
+}: Props) {
+  const [form, setForm] = useState<ProjectInput>(() =>
+    initial ? { ...emptyForm(), ...initial } : emptyForm()
+  );
+
+  useEffect(() => {
+    if (initial) setForm({ ...emptyForm(), ...initial });
+  }, [initial]);
 
   const canSubmit = form.name.trim().length > 1 && form.description.trim().length > 12;
+  const isRevise = mode === "revise";
 
   const applyTemplate = (fill: (typeof TEMPLATES)[0]["fill"]) => {
     setForm((f) => ({
@@ -105,10 +122,12 @@ export default function PlanBriefTemplate({ loading, onSubmit, onCancel, classNa
         <div>
           <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
             <Wand2 className="h-4 w-4 text-teal-700" />
-            Plan brief
+            {isRevise ? "Revise plan brief" : "Plan brief"}
           </p>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            Fill the fields — or preload an example — then generate a talent plan.
+            {isRevise
+              ? "Edit scope, duration, or constraints, then regenerate the talent plan."
+              : "Fill the fields — or preload an example — then generate a talent plan."}
           </p>
         </div>
         {onCancel && (
@@ -266,7 +285,7 @@ export default function PlanBriefTemplate({ loading, onSubmit, onCancel, classNa
           className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-3 py-2.5 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-40"
         >
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />}
-          Generate talent plan
+          {isRevise ? "Regenerate with edits" : "Generate talent plan"}
         </button>
       </form>
     </div>

@@ -1,7 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowUp, Loader2, Plus, ThumbsDown, ThumbsUp } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  ArrowUp,
+  ClipboardList,
+  HelpCircle,
+  Loader2,
+  Plus,
+  RefreshCw,
+  ShieldAlert,
+  Sparkles,
+  ThumbsDown,
+  ThumbsUp,
+  Users,
+  Wrench,
+} from "lucide-react";
 import { ProjectInput, ProjectPlan } from "@/types/plan";
 import { cn } from "@/lib/utils";
 import PlanBriefTemplate from "@/components/studio/PlanBriefTemplate";
@@ -14,6 +27,71 @@ export type ChatMessage = {
   content: string;
 };
 
+type SlashCommand = {
+  id: string;
+  label: string;
+  description: string;
+  icon: typeof HelpCircle;
+  needsPlan?: boolean;
+};
+
+const SLASH_COMMANDS: SlashCommand[] = [
+  {
+    id: "revise",
+    label: "/revise",
+    description: "Reopen this project’s brief to edit and regenerate",
+    icon: RefreshCw,
+    needsPlan: true,
+  },
+  {
+    id: "new",
+    label: "/new",
+    description: "Start a blank plan brief",
+    icon: Plus,
+  },
+  {
+    id: "team",
+    label: "/team",
+    description: "Summarize recommended roles and headcount",
+    icon: Users,
+    needsPlan: true,
+  },
+  {
+    id: "phases",
+    label: "/phases",
+    description: "Show the phased delivery timeline",
+    icon: ClipboardList,
+    needsPlan: true,
+  },
+  {
+    id: "tech",
+    label: "/tech",
+    description: "List the recommended tech stack",
+    icon: Wrench,
+    needsPlan: true,
+  },
+  {
+    id: "skills",
+    label: "/skills",
+    description: "List critical skills for staffing",
+    icon: Sparkles,
+    needsPlan: true,
+  },
+  {
+    id: "risks",
+    label: "/risks",
+    description: "Show risk level, cost, and key risks",
+    icon: ShieldAlert,
+    needsPlan: true,
+  },
+  {
+    id: "help",
+    label: "/help",
+    description: "List available slash commands",
+    icon: HelpCircle,
+  },
+];
+
 function answerFromPlan(question: string, plan: ProjectPlan): string {
   const q = question.toLowerCase();
   if (/team|role|headcount|people|staff/.test(q)) {
@@ -21,7 +99,7 @@ function answerFromPlan(question: string, plan: ProjectPlan): string {
       .slice(0, 8)
       .map((r) => `• ${r.title} — ${r.count}× ${r.level}${r.critical ? " (critical)" : ""}`)
       .join("\n");
-    return `Suggested team for **${plan.projectName}** (${plan.totalTeamSize} people):\n\n${lines}\n\nOpen the Staff widget on the right to match the anonymized roster.`;
+    return `Suggested team for **${plan.projectName}** (${plan.totalTeamSize} people):\n\n${lines}\n\nOpen **Staff** on the right and click Match Roster, or use **/revise** to change the brief.`;
   }
   if (/tech|stack|tool|language/.test(q)) {
     const lines = plan.techStack
@@ -46,7 +124,14 @@ function answerFromPlan(question: string, plan: ProjectPlan): string {
   if (/risk|cost|budget|summary/.test(q)) {
     return `${plan.summary}\n\nRisk: **${plan.riskLevel}** · Est. cost: ${plan.estimatedCost}\n\nKey risks:\n${plan.keyRisks.map((r) => `• ${r}`).join("\n")}`;
   }
-  return `I can help with this plan’s team, staff match, tech, phases, skills, or risks. Try asking “Who’s on the team?” or “Show the phases.” You can also explore the mind map and widgets on the right.`;
+  return `I can help with this plan’s team, tech, phases, skills, or risks. Type **/** for commands like \`/revise\`, \`/team\`, or \`/phases\`.`;
+}
+
+function helpText(hasPlan: boolean): string {
+  const lines = SLASH_COMMANDS.filter((c) => !c.needsPlan || hasPlan)
+    .map((c) => `• **${c.label}** — ${c.description}`)
+    .join("\n");
+  return `Slash commands:\n\n${lines}\n\nTip: **/revise** reopens the brief for this project so you can change scope before regenerating.`;
 }
 
 interface Props {
@@ -55,31 +140,63 @@ interface Props {
   onGenerate: (input: ProjectInput) => Promise<void>;
   notebookTitle: string;
   onNewPlan?: () => void;
+  /** Current brief values used to prefill /revise and Revise brief. */
+  currentInput?: ProjectInput | null;
+  /** Bump from the parent to open a revise form (Regenerate / Revise brief). */
+  reviseRequestId?: number;
 }
 
-export default function ChatPane({ plan, loading, onGenerate, notebookTitle, onNewPlan }: Props) {
+export default function ChatPane({
+  plan,
+  loading,
+  onGenerate,
+  notebookTitle,
+  onNewPlan,
+  currentInput,
+  reviseRequestId = 0,
+}: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: "welcome",
       role: "assistant",
       content:
-        "Use the plan brief below to describe your program — name, scope, domain, and duration. Prefill an example if you want a head start. Recent plans appear on the right.",
+        "Use the plan brief below, or type **/** for commands. After a plan exists, **/revise** (or Revise brief) reopens the form with your current details so you can edit before regenerating.",
     },
   ]);
   const [draft, setDraft] = useState("");
   const [showTemplate, setShowTemplate] = useState(!plan);
+  const [briefMode, setBriefMode] = useState<"create" | "revise">("create");
+  const [briefInitial, setBriefInitial] = useState<ProjectInput | null>(null);
+  const [slashIndex, setSlashIndex] = useState(0);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const lastReviseHandled = useRef(0);
+
+  const slashQuery = draft.startsWith("/") ? draft.slice(1).toLowerCase() : null;
+  const slashMatches = useMemo(() => {
+    if (slashQuery === null) return [];
+    return SLASH_COMMANDS.filter((c) => {
+      if (c.needsPlan && !plan) return false;
+      const q = slashQuery.trim();
+      if (!q) return true;
+      return c.id.includes(q) || c.label.slice(1).includes(q);
+    });
+  }, [slashQuery, plan]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading, showTemplate]);
 
   useEffect(() => {
+    setSlashIndex(0);
+  }, [slashQuery]);
+
+  useEffect(() => {
     if (!plan) {
       setShowTemplate(true);
+      setBriefMode("create");
+      setBriefInitial(null);
       return;
     }
-    setShowTemplate(false);
     setMessages((prev) => {
       const already = prev.some((m) => m.id === `plan-${plan.id}`);
       if (already) return prev;
@@ -88,24 +205,84 @@ export default function ChatPane({ plan, loading, onGenerate, notebookTitle, onN
         {
           id: `plan-${plan.id}`,
           role: "assistant",
-          content: `Here’s a plan for **${plan.projectName}**.\n\n${plan.summary}\n\n• Team size: ${plan.totalTeamSize}\n• Risk: ${plan.riskLevel}\n• Cost: ${plan.estimatedCost}\n• Phases: ${plan.phases.length}\n\nExplore the mind map or widgets on the right, or ask me about team, tech, phases, skills, or staffing. Tap + to start another brief.`,
+          content: `Here’s a plan for **${plan.projectName}**.\n\n${plan.summary}\n\n• Team size: ${plan.totalTeamSize}\n• Risk: ${plan.riskLevel}\n• Cost: ${plan.estimatedCost}\n• Phases: ${plan.phases.length}\n\nExplore the mind map on the right. Type **/revise** to edit the brief, or **/help** for commands.`,
         },
       ];
     });
   }, [plan]);
 
+  useEffect(() => {
+    if (!reviseRequestId || reviseRequestId === lastReviseHandled.current) return;
+    lastReviseHandled.current = reviseRequestId;
+    openReviseBrief(currentInput ?? null, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reviseRequestId]);
+
+  const openReviseBrief = (input: ProjectInput | null, announce = true) => {
+    if (!input && !currentInput) {
+      setShowTemplate(true);
+      setBriefMode("create");
+      setBriefInitial(null);
+      if (announce) {
+        setMessages((m) => [
+          ...m,
+          {
+            id: `a-${Date.now()}`,
+            role: "assistant",
+            content: "No saved brief yet — fill a new plan brief below.",
+          },
+        ]);
+      }
+      return;
+    }
+    setBriefMode("revise");
+    setBriefInitial(input ?? currentInput ?? null);
+    setShowTemplate(true);
+    if (announce) {
+      setMessages((m) => [
+        ...m,
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          content:
+            "Here’s the current brief — edit anything you need, then **Regenerate with edits**. Your existing plan stays on the right until the new one arrives.",
+        },
+      ]);
+    }
+  };
+
+  const openNewBrief = () => {
+    onNewPlan?.();
+    setBriefMode("create");
+    setBriefInitial(null);
+    setShowTemplate(true);
+    setMessages((m) => [
+      ...m,
+      {
+        id: `a-new-${Date.now()}`,
+        role: "assistant",
+        content: "Starting a new plan brief. Fill the fields below, or prefill an example.",
+      },
+    ]);
+  };
+
   const submitBrief = async (input: ProjectInput) => {
+    const revising = briefMode === "revise";
     setMessages((m) => [
       ...m,
       {
         id: `u-${Date.now()}`,
         role: "user",
-        content: `Create a plan for **${input.name}**\n\n${input.description}`,
+        content: revising
+          ? `Regenerate plan with edits for **${input.name}**\n\n${input.description}`
+          : `Create a plan for **${input.name}**\n\n${input.description}`,
       },
       {
         id: `s-${Date.now()}`,
         role: "system",
-        content: "Generating plan — team, tech, phases, and skills…",
+        content: revising
+          ? "Regenerating plan from the updated brief…"
+          : "Generating plan — team, tech, phases, and skills…",
       },
     ]);
     setShowTemplate(false);
@@ -124,9 +301,86 @@ export default function ChatPane({ plan, loading, onGenerate, notebookTitle, onN
     }
   };
 
+  const runSlash = (cmd: SlashCommand) => {
+    setDraft("");
+    setMessages((m) => [...m, { id: `u-${Date.now()}`, role: "user", content: cmd.label }]);
+
+    if (cmd.id === "help") {
+      setMessages((m) => [
+        ...m,
+        { id: `a-${Date.now()}`, role: "assistant", content: helpText(!!plan) },
+      ]);
+      return;
+    }
+
+    if (cmd.id === "new") {
+      openNewBrief();
+      return;
+    }
+
+    if (cmd.id === "revise") {
+      if (!plan) {
+        setMessages((m) => [
+          ...m,
+          {
+            id: `a-${Date.now()}`,
+            role: "assistant",
+            content: "Create a plan first, then **/revise** will reopen its brief.",
+          },
+        ]);
+        return;
+      }
+      openReviseBrief(currentInput ?? null);
+      return;
+    }
+
+    if (!plan) {
+      setShowTemplate(true);
+      setMessages((m) => [
+        ...m,
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          content: "Generate a plan first — then that command can summarize it.",
+        },
+      ]);
+      return;
+    }
+
+    const prompts: Record<string, string> = {
+      team: "team",
+      phases: "phases",
+      tech: "tech",
+      skills: "skills",
+      risks: "risks",
+    };
+    const reply = answerFromPlan(prompts[cmd.id] ?? cmd.id, plan);
+    setMessages((m) => [...m, { id: `a-${Date.now()}`, role: "assistant", content: reply }]);
+  };
+
   const sendFollowUp = async (text: string) => {
     const trimmed = text.trim();
     if (!trimmed || loading) return;
+
+    if (trimmed.startsWith("/")) {
+      const id = trimmed.slice(1).split(/\s+/)[0].toLowerCase();
+      const cmd = SLASH_COMMANDS.find((c) => c.id === id);
+      if (cmd) {
+        runSlash(cmd);
+        return;
+      }
+      setMessages((m) => [
+        ...m,
+        { id: `u-${Date.now()}`, role: "user", content: trimmed },
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          content: `Unknown command. Try **/help** for the list.`,
+        },
+      ]);
+      setDraft("");
+      return;
+    }
 
     setMessages((m) => [...m, { id: `u-${Date.now()}`, role: "user", content: trimmed }]);
     setDraft("");
@@ -138,7 +392,7 @@ export default function ChatPane({ plan, loading, onGenerate, notebookTitle, onN
         {
           id: `a-${Date.now()}`,
           role: "assistant",
-          content: "Fill in the plan brief (or tap +) so I know the project scope, then generate.",
+          content: "Fill in the plan brief (or type **/new**) so I know the project scope, then generate.",
         },
       ]);
       return;
@@ -148,21 +402,42 @@ export default function ChatPane({ plan, loading, onGenerate, notebookTitle, onN
     setMessages((m) => [...m, { id: `a-${Date.now()}`, role: "assistant", content: reply }]);
   };
 
-  const openNewBrief = () => {
-    onNewPlan?.();
-    setShowTemplate(true);
-    setMessages((m) => [
-      ...m,
-      {
-        id: `a-new-${Date.now()}`,
-        role: "assistant",
-        content: "Starting a new plan brief. Fill the fields below, or prefill an example.",
-      },
-    ]);
+  const onComposerKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (slashMatches.length > 0) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setSlashIndex((i) => (i + 1) % slashMatches.length);
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setSlashIndex((i) => (i - 1 + slashMatches.length) % slashMatches.length);
+        return;
+      }
+      if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
+        e.preventDefault();
+        runSlash(slashMatches[slashIndex] ?? slashMatches[0]);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setDraft("");
+        return;
+      }
+    }
+
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      void sendFollowUp(draft);
+    }
   };
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (slashMatches.length > 0) {
+      runSlash(slashMatches[slashIndex] ?? slashMatches[0]);
+      return;
+    }
     void sendFollowUp(draft);
   };
 
@@ -175,7 +450,7 @@ export default function ChatPane({ plan, loading, onGenerate, notebookTitle, onN
           </div>
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-slate-900">{notebookTitle}</p>
-            <p className="text-[11px] text-slate-500">Chat · plan briefing</p>
+            <p className="text-[11px] text-slate-500">Chat · type / for commands</p>
           </div>
         </div>
         <button
@@ -202,13 +477,19 @@ export default function ChatPane({ plan, loading, onGenerate, notebookTitle, onN
             )}
           >
             <div className="whitespace-pre-wrap">
-              {msg.content.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
-                part.startsWith("**") && part.endsWith("**") ? (
-                  <strong key={i}>{part.slice(2, -2)}</strong>
-                ) : (
-                  <span key={i}>{part}</span>
-                )
-              )}
+              {msg.content.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) => {
+                if (part.startsWith("**") && part.endsWith("**")) {
+                  return <strong key={i}>{part.slice(2, -2)}</strong>;
+                }
+                if (part.startsWith("`") && part.endsWith("`")) {
+                  return (
+                    <code key={i} className="rounded bg-slate-100 px-1 py-0.5 text-[12px] text-teal-800">
+                      {part.slice(1, -1)}
+                    </code>
+                  );
+                }
+                return <span key={i}>{part}</span>;
+              })}
             </div>
             {msg.role === "assistant" && msg.id !== "welcome" && (
               <div className="mt-2 flex gap-1 text-slate-400">
@@ -220,7 +501,21 @@ export default function ChatPane({ plan, loading, onGenerate, notebookTitle, onN
         ))}
 
         {showTemplate && !loading && (
-          <PlanBriefTemplate loading={loading} onSubmit={submitBrief} />
+          <PlanBriefTemplate
+            key={`${briefMode}-${briefInitial?.name ?? "blank"}-${reviseRequestId}`}
+            loading={loading}
+            onSubmit={submitBrief}
+            initial={briefMode === "revise" ? briefInitial : null}
+            mode={briefMode}
+            onCancel={
+              plan
+                ? () => {
+                    setShowTemplate(false);
+                    setBriefMode("create");
+                  }
+                : undefined
+            }
+          />
         )}
 
         {loading && (
@@ -232,17 +527,49 @@ export default function ChatPane({ plan, loading, onGenerate, notebookTitle, onN
         <div ref={bottomRef} />
       </div>
 
-      <form onSubmit={onSubmit} className="border-t border-slate-200/80 p-3">
+      <form onSubmit={onSubmit} className="relative border-t border-slate-200/80 p-3">
+        {slashMatches.length > 0 && (
+          <div className="absolute bottom-full left-3 right-3 mb-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
+            <p className="border-b border-slate-100 px-3 py-2 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+              Commands
+            </p>
+            <ul className="max-h-56 overflow-y-auto py-1">
+              {slashMatches.map((cmd, i) => {
+                const Icon = cmd.icon;
+                return (
+                  <li key={cmd.id}>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => runSlash(cmd)}
+                      className={cn(
+                        "flex w-full items-start gap-2.5 px-3 py-2 text-left text-sm",
+                        i === slashIndex ? "bg-teal-50 text-teal-950" : "hover:bg-slate-50"
+                      )}
+                    >
+                      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
+                      <span className="min-w-0">
+                        <span className="font-semibold">{cmd.label}</span>
+                        <span className="mt-0.5 block text-xs text-slate-500">{cmd.description}</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+
         <div className="flex items-end gap-2 rounded-full border border-slate-200 bg-white px-2 py-2 shadow-sm focus-within:border-teal-400 focus-within:ring-2 focus-within:ring-teal-100">
           <button
             type="button"
-            onClick={openNewBrief}
+            onClick={() => setDraft("/")}
             disabled={loading}
             className="mb-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-teal-800 disabled:opacity-40"
-            aria-label="New plan brief"
-            title="New plan brief"
+            aria-label="Slash commands"
+            title="Slash commands"
           >
-            <Plus className="h-4 w-4" />
+            <span className="text-sm font-semibold">/</span>
           </button>
           <textarea
             value={draft}
@@ -250,22 +577,17 @@ export default function ChatPane({ plan, loading, onGenerate, notebookTitle, onN
             rows={1}
             placeholder={
               plan
-                ? "Ask about team, tech, phases…"
+                ? "Ask about the plan, or type /revise…"
                 : showTemplate
-                  ? "Or ask a question after you fill the brief…"
-                  : "Ask a question or tap + for a new brief…"
+                  ? "Type / for commands, or fill the brief…"
+                  : "Type / for commands…"
             }
             className="max-h-28 min-h-[28px] flex-1 resize-none bg-transparent py-1.5 text-sm text-slate-800 outline-none placeholder:text-slate-400"
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void sendFollowUp(draft);
-              }
-            }}
+            onKeyDown={onComposerKeyDown}
           />
           <button
             type="submit"
-            disabled={loading || !draft.trim()}
+            disabled={loading || (!draft.trim() && slashMatches.length === 0)}
             className="mb-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-700 text-white disabled:opacity-40"
             aria-label="Send"
           >
@@ -274,7 +596,7 @@ export default function ChatPane({ plan, loading, onGenerate, notebookTitle, onN
         </div>
         <p className="mt-1.5 text-center text-[10px] text-slate-400">
           {plan
-            ? "Follow-ups use this plan · tap + for a new brief"
+            ? "Try /revise to edit this brief · /help for all commands"
             : "Plans use sample data until an API key is bound"}
         </p>
       </form>

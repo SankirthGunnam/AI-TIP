@@ -19,7 +19,7 @@ type StudioTab = "mindmap" | "team" | "staff" | "tech" | "phases" | "skills";
 interface Props {
   plan: ProjectPlan | null;
   loading: boolean;
-  onRegenerate: () => void;
+  onReviseBrief: () => void;
   recentProjects: RecentProject[];
   onOpenRecent: (project: RecentProject) => void;
   onRecentChanged: (projects: RecentProject[]) => void;
@@ -41,7 +41,7 @@ function formatWhen(iso: string) {
 export default function StudioPane({
   plan: incoming,
   loading,
-  onRegenerate,
+  onReviseBrief,
   recentProjects,
   onOpenRecent,
   onRecentChanged,
@@ -86,12 +86,13 @@ export default function StudioPane({
         {plan && (
           <button
             type="button"
-            onClick={onRegenerate}
+            onClick={onReviseBrief}
             disabled={loading}
             className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+            title="Reopen the plan brief so you can edit details before regenerating"
           >
             <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
-            Regenerate
+            Revise brief
           </button>
         )}
       </div>
