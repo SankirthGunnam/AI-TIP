@@ -46,3 +46,6 @@ next-env.d.ts
 data/planforge.db
 data/roster.json
 data/seed/
+
+# local Postgres stand-in for chat history
+.pglite/

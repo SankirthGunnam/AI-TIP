@@ -5,6 +5,7 @@ import {
   ArrowUp,
   ClipboardList,
   HelpCircle,
+  History,
   Loader2,
   Plus,
   RefreshCw,
@@ -136,6 +137,13 @@ function helpText(hasPlan: boolean): string {
   return `Slash commands:\n\n${lines}\n\nTip: **/revise** reopens the brief for this project so you can change scope before regenerating.`;
 }
 
+const DEFAULT_WELCOME: ChatMessage = {
+  id: "welcome",
+  role: "assistant",
+  content:
+    "Use the plan brief below, or type **/** for commands. After a plan exists, **/revise** (or Revise brief) reopens the form with your current details so you can edit before regenerating. Open history to resume earlier chats.",
+};
+
 interface Props {
   plan: ProjectPlan | null;
   loading: boolean;
@@ -148,6 +156,9 @@ interface Props {
   reviseRequestId?: number;
   model: PlanModelId;
   onModelChange: (id: PlanModelId) => void;
+  seedMessages?: ChatMessage[];
+  onMessagesChange?: (messages: ChatMessage[]) => void;
+  onOpenHistory?: () => void;
 }
 
 export default function ChatPane({
@@ -160,15 +171,13 @@ export default function ChatPane({
   reviseRequestId = 0,
   model,
   onModelChange,
+  seedMessages,
+  onMessagesChange,
+  onOpenHistory,
 }: Props) {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: "welcome",
-      role: "assistant",
-      content:
-        "Use the plan brief below, or type **/** for commands. After a plan exists, **/revise** (or Revise brief) reopens the form with your current details so you can edit before regenerating.",
-    },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>(
+    seedMessages && seedMessages.length > 0 ? seedMessages : [DEFAULT_WELCOME]
+  );
   const [draft, setDraft] = useState("");
   const [showTemplate, setShowTemplate] = useState(!plan);
   const [briefMode, setBriefMode] = useState<"create" | "revise">("create");
@@ -176,6 +185,17 @@ export default function ChatPane({
   const [slashIndex, setSlashIndex] = useState(0);
   const bottomRef = useRef<HTMLDivElement>(null);
   const lastReviseHandled = useRef(0);
+  const persistTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (persistTimer.current) clearTimeout(persistTimer.current);
+    persistTimer.current = setTimeout(() => {
+      onMessagesChange?.(messages);
+    }, 400);
+    return () => {
+      if (persistTimer.current) clearTimeout(persistTimer.current);
+    };
+  }, [messages, onMessagesChange]);
 
   const slashQuery = draft.startsWith("/") ? draft.slice(1).toLowerCase() : null;
   const slashMatches = useMemo(() => {
@@ -461,6 +481,18 @@ export default function ChatPane({
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <ModelPicker value={model} onChange={onModelChange} disabled={loading} />
+          {onOpenHistory && (
+            <button
+              type="button"
+              onClick={onOpenHistory}
+              disabled={loading}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-teal-300 hover:bg-teal-50 disabled:opacity-40"
+              aria-label="Chat history"
+              title="Chat history"
+            >
+              <History className="h-4 w-4" />
+            </button>
+          )}
           <button
             type="button"
             onClick={openNewBrief}

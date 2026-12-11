@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Home, MessageSquare, PanelRight } from "lucide-react";
-import ChatPane from "@/components/studio/ChatPane";
+import ChatPane, { type ChatMessage } from "@/components/studio/ChatPane";
 import StudioPane from "@/components/studio/StudioPane";
+import ChatHistoryDrawer from "@/components/studio/ChatHistoryDrawer";
 import { ProjectInput, ProjectPlan } from "@/types/plan";
 import { cn } from "@/lib/utils";
 import {
@@ -14,9 +15,18 @@ import {
 import {
   DEFAULT_PLAN_MODEL,
   loadSavedPlanModel,
+  resolvePlanModel,
   savePlanModel,
   type PlanModelId,
 } from "@/lib/plan-models";
+import {
+  createChatSession,
+  fetchChat,
+  fetchChatList,
+  removeChatSession,
+  saveChatSession,
+  type ClientChatSummary,
+} from "@/lib/chat-client";
 
 type MobilePane = "chat" | "plan";
 
@@ -29,16 +39,85 @@ export default function HomePage() {
   const [reviseRequestId, setReviseRequestId] = useState(0);
   const [recentProjects, setRecentProjects] = useState<RecentProject[]>([]);
   const [model, setModel] = useState<PlanModelId>(DEFAULT_PLAN_MODEL);
+  const [chatId, setChatId] = useState<string | null>(null);
+  const [chatList, setChatList] = useState<ClientChatSummary[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [seedMessages, setSeedMessages] = useState<ChatMessage[] | undefined>(undefined);
+  const latestMessages = useRef<ChatMessage[]>([]);
+  const saveInFlight = useRef<Promise<void> | null>(null);
+
+  const refreshChatList = useCallback(async () => {
+    try {
+      setHistoryLoading(true);
+      setChatList(await fetchChatList());
+    } catch {
+      // History may be unavailable before first DB migrate; keep UI usable.
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     setRecentProjects(loadRecentProjects());
     setModel(loadSavedPlanModel());
-  }, []);
+    void refreshChatList();
+  }, [refreshChatList]);
 
   const handleModelChange = (next: PlanModelId) => {
     setModel(next);
     savePlanModel(next);
   };
+
+  const ensureChat = useCallback(
+    async (title: string, messages: ChatMessage[]) => {
+      if (chatId) return chatId;
+      const created = await createChatSession({
+        title,
+        model,
+        messages,
+        projectInput: input,
+        plan,
+      });
+      setChatId(created.id);
+      void refreshChatList();
+      return created.id;
+    },
+    [chatId, model, input, plan, refreshChatList]
+  );
+
+  const persistSession = useCallback(
+    async (messages: ChatMessage[], nextPlan = plan, nextInput = input) => {
+      latestMessages.current = messages;
+      const titleSource =
+        nextPlan?.projectName ||
+        nextInput?.name ||
+        messages.find((m) => m.role === "user")?.content?.slice(0, 60) ||
+        "New plan";
+      const meaningful = messages.some((m) => m.id !== "welcome");
+      if (!meaningful && !nextPlan) return;
+
+      const run = async () => {
+        try {
+          const id = await ensureChat(titleSource, messages);
+          await saveChatSession(id, {
+            title: titleSource.slice(0, 120),
+            model,
+            messages,
+            projectInput: nextInput,
+            plan: nextPlan,
+          });
+          void refreshChatList();
+        } catch {
+          // Keep chatting even if persistence fails (e.g. local DB not ready).
+        }
+      };
+
+      saveInFlight.current = (saveInFlight.current ?? Promise.resolve()).then(run, run);
+      await saveInFlight.current;
+    },
+    [ensureChat, model, plan, input, refreshChatList]
+  );
 
   const handleGenerate = async (formInput: ProjectInput, modelOverride?: PlanModelId) => {
     const modelToUse = modelOverride ?? model;
@@ -56,6 +135,7 @@ export default function HomePage() {
       setPlan(nextPlan);
       setRecentProjects(saveRecentProject(nextPlan, formInput));
       setMobilePane("plan");
+      await persistSession(latestMessages.current, nextPlan, formInput);
     } finally {
       setLoading(false);
     }
@@ -66,13 +146,16 @@ export default function HomePage() {
     setReviseRequestId((n) => n + 1);
   };
 
-  const goHome = () => {
+  const startFreshChat = () => {
     setPlan(null);
     setInput(null);
     setLoading(false);
     setMobilePane("chat");
+    setChatId(null);
+    setSeedMessages(undefined);
     setChatResetKey((k) => k + 1);
     setReviseRequestId(0);
+    latestMessages.current = [];
   };
 
   const openRecent = (project: RecentProject) => {
@@ -83,6 +166,34 @@ export default function HomePage() {
     setReviseRequestId(0);
   };
 
+  const openChatFromHistory = async (id: string) => {
+    try {
+      const chat = await fetchChat(id);
+      setChatId(chat.id);
+      setPlan(chat.plan);
+      setInput(chat.projectInput);
+      setModel(resolvePlanModel(chat.model));
+      setSeedMessages(chat.messages);
+      latestMessages.current = chat.messages;
+      setChatResetKey((k) => k + 1);
+      setReviseRequestId(0);
+      setHistoryOpen(false);
+      setMobilePane(chat.plan ? "plan" : "chat");
+    } catch {
+      // ignore
+    }
+  };
+
+  const deleteChatFromHistory = async (id: string) => {
+    try {
+      await removeChatSession(id);
+      if (chatId === id) startFreshChat();
+      await refreshChatList();
+    } catch {
+      // ignore
+    }
+  };
+
   const notebookTitle = plan?.projectName ?? input?.name ?? "New plan";
 
   return (
@@ -91,7 +202,7 @@ export default function HomePage() {
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={goHome}
+            onClick={startFreshChat}
             className="flex items-center gap-2.5 rounded-xl text-left transition hover:opacity-90"
             aria-label="Back to home"
           >
@@ -105,10 +216,10 @@ export default function HomePage() {
               </p>
             </div>
           </button>
-          {(plan || input) && (
+          {(plan || input || chatId) && (
             <button
               type="button"
-              onClick={goHome}
+              onClick={startFreshChat}
               className="ml-1 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
             >
               <Home className="h-3.5 w-3.5" />
@@ -145,7 +256,7 @@ export default function HomePage() {
       <div className="mx-auto grid min-h-0 w-full max-w-[1600px] flex-1 grid-cols-1 gap-0 p-0 lg:grid-cols-[minmax(320px,38%)_minmax(0,1fr)] lg:gap-3 lg:p-3">
         <section
           className={cn(
-            "min-h-0 overflow-hidden border-slate-200/80 bg-white lg:rounded-2xl lg:border lg:shadow-sm",
+            "relative min-h-0 overflow-hidden border-slate-200/80 bg-white lg:rounded-2xl lg:border lg:shadow-sm",
             mobilePane === "chat" ? "flex h-full flex-col" : "hidden lg:flex lg:h-full lg:flex-col"
           )}
         >
@@ -155,11 +266,29 @@ export default function HomePage() {
             loading={loading}
             onGenerate={handleGenerate}
             notebookTitle={notebookTitle}
-            onNewPlan={goHome}
+            onNewPlan={startFreshChat}
             currentInput={input}
             reviseRequestId={reviseRequestId}
             model={model}
             onModelChange={handleModelChange}
+            seedMessages={seedMessages}
+            onMessagesChange={(msgs) => {
+              latestMessages.current = msgs;
+              void persistSession(msgs);
+            }}
+            onOpenHistory={() => {
+              setHistoryOpen(true);
+              void refreshChatList();
+            }}
+          />
+          <ChatHistoryDrawer
+            open={historyOpen}
+            onClose={() => setHistoryOpen(false)}
+            chats={chatList}
+            activeId={chatId}
+            loading={historyLoading}
+            onSelect={(id) => void openChatFromHistory(id)}
+            onDelete={(id) => void deleteChatFromHistory(id)}
           />
         </section>
 
