@@ -18,6 +18,8 @@ import {
 import { ProjectInput, ProjectPlan } from "@/types/plan";
 import { cn } from "@/lib/utils";
 import PlanBriefTemplate from "@/components/studio/PlanBriefTemplate";
+import ModelPicker from "@/components/studio/ModelPicker";
+import { getPlanModelOption, type PlanModelId } from "@/lib/plan-models";
 
 type ChatRole = "user" | "assistant" | "system";
 
@@ -137,13 +139,15 @@ function helpText(hasPlan: boolean): string {
 interface Props {
   plan: ProjectPlan | null;
   loading: boolean;
-  onGenerate: (input: ProjectInput) => Promise<void>;
+  onGenerate: (input: ProjectInput, model?: PlanModelId) => Promise<void>;
   notebookTitle: string;
   onNewPlan?: () => void;
   /** Current brief values used to prefill /revise and Revise brief. */
   currentInput?: ProjectInput | null;
   /** Bump from the parent to open a revise form (Regenerate / Revise brief). */
   reviseRequestId?: number;
+  model: PlanModelId;
+  onModelChange: (id: PlanModelId) => void;
 }
 
 export default function ChatPane({
@@ -154,6 +158,8 @@ export default function ChatPane({
   onNewPlan,
   currentInput,
   reviseRequestId = 0,
+  model,
+  onModelChange,
 }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -281,13 +287,13 @@ export default function ChatPane({
         id: `s-${Date.now()}`,
         role: "system",
         content: revising
-          ? "Regenerating plan from the updated brief…"
-          : "Generating plan — team, tech, phases, and skills…",
+          ? `Regenerating with **${getPlanModelOption(model).label}** from the updated brief…`
+          : `Generating with **${getPlanModelOption(model).label}** — team, tech, phases, and skills…`,
       },
     ]);
     setShowTemplate(false);
     try {
-      await onGenerate(input);
+      await onGenerate(input, model);
     } catch {
       setShowTemplate(true);
       setMessages((m) => [
@@ -453,16 +459,19 @@ export default function ChatPane({
             <p className="text-[11px] text-slate-500">Chat · type / for commands</p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={openNewBrief}
-          disabled={loading}
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-teal-300 hover:bg-teal-50 disabled:opacity-40"
-          aria-label="New plan brief"
-          title="New plan brief"
-        >
-          <Plus className="h-4 w-4" />
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <ModelPicker value={model} onChange={onModelChange} disabled={loading} />
+          <button
+            type="button"
+            onClick={openNewBrief}
+            disabled={loading}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-teal-300 hover:bg-teal-50 disabled:opacity-40"
+            aria-label="New plan brief"
+            title="New plan brief"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
@@ -596,8 +605,8 @@ export default function ChatPane({
         </div>
         <p className="mt-1.5 text-center text-[10px] text-slate-400">
           {plan
-            ? "Try /revise to edit this brief · /help for all commands"
-            : "Plans use sample data until an API key is bound"}
+            ? `Model: ${getPlanModelOption(model).label} · /revise to edit · /help for commands`
+            : `Model: ${getPlanModelOption(model).label} · sample data until an API key is bound`}
         </p>
       </form>
     </div>

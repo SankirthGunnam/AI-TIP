@@ -11,6 +11,12 @@ import {
   saveRecentProject,
   type RecentProject,
 } from "@/lib/recent-projects";
+import {
+  DEFAULT_PLAN_MODEL,
+  loadSavedPlanModel,
+  savePlanModel,
+  type PlanModelId,
+} from "@/lib/plan-models";
 
 type MobilePane = "chat" | "plan";
 
@@ -22,19 +28,27 @@ export default function HomePage() {
   const [chatResetKey, setChatResetKey] = useState(0);
   const [reviseRequestId, setReviseRequestId] = useState(0);
   const [recentProjects, setRecentProjects] = useState<RecentProject[]>([]);
+  const [model, setModel] = useState<PlanModelId>(DEFAULT_PLAN_MODEL);
 
   useEffect(() => {
     setRecentProjects(loadRecentProjects());
+    setModel(loadSavedPlanModel());
   }, []);
 
-  const handleGenerate = async (formInput: ProjectInput) => {
+  const handleModelChange = (next: PlanModelId) => {
+    setModel(next);
+    savePlanModel(next);
+  };
+
+  const handleGenerate = async (formInput: ProjectInput, modelOverride?: PlanModelId) => {
+    const modelToUse = modelOverride ?? model;
     setLoading(true);
     setInput(formInput);
     try {
       const res = await fetch("/api/generate-plan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formInput),
+        body: JSON.stringify({ ...formInput, model: modelToUse }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to generate plan");
@@ -144,6 +158,8 @@ export default function HomePage() {
             onNewPlan={goHome}
             currentInput={input}
             reviseRequestId={reviseRequestId}
+            model={model}
+            onModelChange={handleModelChange}
           />
         </section>
 

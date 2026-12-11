@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import OpenAI from "openai";
 import { ProjectInput, ProjectPlan } from "@/types/plan";
 import { allowPlanGeneration, privateJsonHeaders, requireAppCaller } from "@/lib/api-auth";
+import { resolvePlanModel } from "@/lib/plan-models";
 
 const PHASE_COLORS = ["#6366f1", "#8b5cf6", "#ec4899", "#f97316", "#10b981", "#3b82f6"];
 
@@ -117,17 +118,22 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Project name and description are required" }, { status: 400 });
     }
 
+    const model = resolvePlanModel(body?.model);
     const apiKey = process.env.OPENAI_API_KEY;
 
     // If no API key, return a mock plan for demo
     if (!apiKey) {
-      return NextResponse.json(getMockPlan(input), { headers: privateJsonHeaders });
+      const mock = getMockPlan(input);
+      return NextResponse.json(
+        { ...mock, modelUsed: model, sampleData: true },
+        { headers: privateJsonHeaders }
+      );
     }
 
     const openai = new OpenAI({ apiKey });
 
     const completion = await openai.chat.completions.create({
-      model: "gpt-4o",
+      model,
       messages: [
         {
           role: "system",
@@ -180,11 +186,14 @@ export async function POST(req: NextRequest) {
       })),
     };
 
-    return NextResponse.json(plan, { headers: privateJsonHeaders });
+    return NextResponse.json(
+      { ...plan, modelUsed: model },
+      { headers: privateJsonHeaders }
+    );
   } catch (err: any) {
     console.error("Generate plan error:", err?.message || "unknown");
     return NextResponse.json(
-      { error: err.message || "Failed to generate plan" },
+      { error: "Failed to generate plan. Try again or switch models." },
       { status: 500, headers: privateJsonHeaders }
     );
   }
